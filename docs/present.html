@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f4e8cf">
+<title>Proof of Crust</title>
+<style>
+:root{color-scheme:light;--ink:#fff0d6;--muted:#6b5349;--gold:#c6a16c;--paper:#f4e8cf;--wine:#552a33;--pine:#23392f;--program-ink:#482b30}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--program-ink);font:1rem/1.5 Georgia,"Times New Roman",serif}
+#book{width:min(100%,1200px);margin:auto;padding:clamp(.7rem,2.2vw,1.8rem);min-height:100svh;display:flex;flex-direction:column;justify-content:center}
+nav{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;justify-content:space-between}
+#book>header{display:flex;align-items:center;justify-content:flex-end;padding-bottom:.55rem;color:var(--muted);font:500 .86rem/1.4 system-ui,sans-serif}
+#count{font-variant-numeric:tabular-nums}
+main{min-width:0}
+.screen{width:100%;min-width:0;aspect-ratio:16/9}
+#picture{display:grid;place-items:center;background:linear-gradient(90deg,#44262b,var(--wine) 50%,#44262b);position:relative;overflow:hidden;margin:0}
+#plate{position:relative;overflow:hidden;height:92%;aspect-ratio:1;max-width:100%;margin:0;outline:1px solid var(--gold);outline-offset:3px}
+#art{display:block;position:absolute;max-width:none;filter:saturate(.84) sepia(.10) contrast(.96) brightness(1.025)}
+#picture.detail #art{filter:saturate(.95) contrast(.98)}
+#picture.wide #plate{width:100%;height:100%;aspect-ratio:auto;outline:none}
+#picture.wide #art{inset:0;width:100%;height:100%;object-fit:contain;filter:none}
+#caption{margin:.55rem 0 .25rem;text-align:center;font:italic 1.05rem/1.35 Georgia,serif;color:var(--program-ink)}
+#cue{background:var(--wine);padding:clamp(13px,3vw,42px);display:grid}
+#cue-inner{border:3px double var(--gold);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(.85rem,2.4vw,2rem) clamp(1rem,5vw,5rem);text-align:center}
+#speaker{display:flex;align-items:center;justify-content:center;gap:.8rem;margin:0 0 clamp(.85rem,1.7vw,1.3rem);font:600 .8rem/1.5 system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#edcc94}
+#speaker::before{content:"";flex:none;width:clamp(40px,5.8vw,63px);aspect-ratio:55/63;border-radius:50%;border:1.5px solid var(--gold);background:var(--portrait-image) var(--portrait-position) / var(--portrait-size) auto no-repeat}
+#line{max-width:28ch;overflow-wrap:break-word;margin:0;color:var(--ink);font-size:clamp(1.55rem,3.95vw,3.3rem);line-height:1.17;text-wrap:balance;font-weight:400}
+h1,h2{font-weight:400;line-height:1.13;margin:0;text-wrap:balance}
+button{cursor:pointer;touch-action:manipulation;border:1px solid #8e8171;border-radius:.22rem;background:transparent;color:var(--ink);font:550 .91rem/1.2 system-ui,sans-serif;padding:.53rem .9rem}
+button:hover:enabled{background:#ffffff13}
+button:focus-visible{outline:3px solid #e9bd76;outline-offset:3px}
+button:disabled{opacity:.45;cursor:default}
+nav{padding-top:.65rem}
+nav .actions{display:flex;gap:.5rem;flex-wrap:wrap}
+nav button{color:var(--program-ink);border-color:#947765}
+nav button:hover:enabled{background:#e8d7b8}
+#next{background:var(--wine);color:var(--ink);border-color:var(--wine)}
+#next:hover:enabled{background:#693442}
+@media (max-width:650px){
+  #book{padding:.65rem;justify-content:flex-start}
+  header{min-height:2.3rem}
+  #picture,#cue{aspect-ratio:4/5}
+  #picture #plate{height:auto;width:calc(100% - 30px)}
+  #picture.wide{aspect-ratio:16/9}
+  #picture.wide #plate{height:100%;aspect-ratio:auto}
+  #line{font-size:clamp(1.45rem,7vw,2.2rem)}
+  button{min-height:42px}
+  details summary{align-content:center}
+}
+@media (min-width:651px) and (min-aspect-ratio:17/10){
+  #book{max-width: min(1200px, calc((100svh - 8rem) * 16 / 9))}
+}
+body.title-page #book{width:100%;max-width:none;padding:0}
+body.title-page #book>header,body.title-page #prev{display:none}
+body.title-page #picture{height:100vh;height:100dvh;aspect-ratio:auto;container-type:size;background:#442831}
+body.title-page #picture #plate{
+  width:min(100%,172dvh);height:100%;margin:auto;container-type:size;
+  background:linear-gradient(#bacde7,#abc7e7 33%,#d6e1f1)
+}
+body.title-page #title-sheet{
+  position:absolute;left:0;top:max(16cqh,calc(100cqh - 56.28cqw));width:100%;aspect-ratio:1672/941;
+  mask-image:linear-gradient(transparent,#000 10%);
+}
+body.title-page #picture #art{object-fit:contain}
+.shop-engraving{
+  position:absolute;transform:translate(-50%,-50%) scaleX(.81);
+  font:600 .57cqw/1 Georgia,serif;letter-spacing:.035em;text-transform:uppercase;white-space:nowrap;
+  color:#d7aa68;text-shadow:0 -.05em .03em #4e2a1d;
+}
+#shop-engraving,#picture.bakery-street #kitchen-engraving{left:90.31%;top:41.25%}
+#kitchen-engraving{display:none}
+#picture.kitchen-front,#picture.bakery-street{container-type:inline-size}
+#picture.bakery-street #kitchen-engraving{display:block}
+#picture.kitchen-front #kitchen-engraving{display:block;left:86.24%;top:26.04%;font-size:1.19cqw}
+/* The two street paintings share a camera position. Reuse the title painting’s hanging sign. */
+#picture.feast-morning #plate::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:var(--street-painting) center / 100% 100% no-repeat;
+  mask-image:linear-gradient(to right,transparent 82.1%,black 82.6% 94.8%,transparent 95.3%),
+             linear-gradient(to bottom,transparent 23.1%,black 24% 44%,transparent 44.9%);
+  mask-composite:intersect;
+}
+#chapter-title,body.title-page #title-heading{
+  color:#512735;font-family:Futura,"Avenir Next","Century Gothic",sans-serif;
+  font-weight:600;letter-spacing:.075em;text-transform:uppercase;text-align:center;
+}
+#chapter-title{
+  position:absolute;left:73%;bottom:6%;transform:translateX(-50%);width:11em;max-width:50%;
+  font-size:clamp(.875rem,3cqw,2.15rem);line-height:1.08;text-shadow:0 1px 2px #fffcf0;
+}
+#picture.feast-morning #chapter-title{left:36%}
+#picture.kitchen-at-six{container-type:inline-size}
+#picture.kitchen-at-six #chapter-title{
+  left:70%;bottom:2%;width:58%;max-width:none;
+  font-size:clamp(.675rem,2.2cqw,1.56rem);line-height:1.01;
+}
+@media (max-width:480px){
+  #picture.kitchen-at-six #chapter-title{
+    left:auto;right:2%;width:max-content;white-space:nowrap;
+    transform:scaleX(.72);transform-origin:right;
+  }
+}
+#title-heading{display:none}
+body.title-page #title-heading{
+  display:block;position:absolute;z-index:1;left:0;right:0;top:max(2cqh,calc(50cqh - 32cqw));text-align:center;
+  font-size:min(8.4cqw,11cqh);line-height:1.06;text-indent:.075em;white-space:nowrap;
+}
+@media (max-aspect-ratio:1/1){
+  body.title-page #title-sheet{top:50%;transform:translateY(-30%);mask-image:linear-gradient(transparent,#000 10% 89%,transparent)}
+  body.title-page #title-heading{top:auto;bottom:calc(50% + 20cqw)}
+}
+body.title-page #book>nav{position:absolute;bottom:max(1.25rem,env(safe-area-inset-bottom));right:max(1.25rem,env(safe-area-inset-right));padding:0}
+body.title-page #next{border:1px solid var(--gold);padding:.72rem 1.2rem}
+body.title-page noscript p{position:absolute;bottom:0;left:0;background:var(--paper);padding:.5rem 1rem;margin:0}
+body.terminal-page #book {
+  width: min(100%, 1250px);
+  max-width: none;
+  min-height: 100svh;
+  padding: clamp(.7rem, 3vw, 2.8rem);
+}
+body.terminal-page #book > header, body.terminal-page #book > nav { display: none; }
+#bench {
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  padding: 0;
+  aspect-ratio: auto;
+  min-height: 0;
+  background: var(--wine);
+  color: var(--ink);
+  border: 1px solid #836856;
+}
+.terminal-heading { padding: clamp(.95rem, 2.6vw, 2rem) clamp(1rem, 3.8vw, 3rem); }
+#terminal-label {
+  text-align: right;
+  color: #e9ce9c;
+  font: 550 .78rem/1.5 system-ui, sans-serif;
+  letter-spacing: .035em;
+}
+#bench-title {
+  font: 400 clamp(1.65rem, 3.25vw, 2.7rem)/1.13 Georgia, serif;
+  margin: .45rem 0 0;
+  text-wrap: pretty;
+}
+#bench-title:focus { outline: none; }
+#terminal-scrollback {
+  min-height: 0;
+  height: clamp(18rem, 59svh, 35rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-block: 1px solid #ae8f62;
+  background: #122019;
+  padding: clamp(1.15rem, 3.3vw, 2.65rem) clamp(1rem, 3.8vw, 3rem);
+}
+#terminal-scrollback pre, #terminal-scrollback code, #terminal-scrollback samp {
+  margin: 0;
+  padding: 0;
+  color: #f9edd3;
+  font: 400 1rem/1.5 Menlo, Consolas, ui-monospace, monospace;
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+#terminal-scrollback #terminal-intent { color: #adbfad; margin-bottom: .83em; }
+#terminal-scrollback #terminal-input { margin-bottom: 1.5em; }
+#terminal-input:not([hidden]) + pre samp { color: #d4e9d8; }
+#terminal-scrollback mark { color: #f7d8a1; background: transparent; font-weight: 700; }
+#terminal-command.typing::after {
+  content: "";
+  display: inline-block;
+  width: .5em;
+  height: 1em;
+  background: #d6b985;
+  vertical-align: -.12em;
+}
+#terminal-details section { border-top: 1px solid #576a5e; padding-top: 1rem; margin-top: 1.2rem; }
+#terminal-details h2 { color: #e6cba4; font: 500 1.05rem/1.35 Georgia, serif; margin: 0 0 .4rem; }
+#terminal-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem;
+  padding: .7rem clamp(.6rem, 2.1vw, 1.6rem);
+  background: #f2e7d0;
+  color: var(--program-ink);
+  color-scheme: light;
+}
+#terminal-footer .terminal-transport, #terminal-footer nav { display: flex; align-items: center; gap: .2rem; }
+#terminal-footer nav { margin-left: auto; padding: 0; }
+#terminal-footer button {
+  color: #51313a;
+  font: 550 .85rem/1.3 system-ui, sans-serif;
+  padding: .48rem .65rem;
+  border: 1px solid transparent;
+  border-radius: .2rem;
+  background: none;
+}
+#terminal-footer button:hover:enabled { background: #e7d7bb; }
+#terminal-footer #terminal-static { border-color: #ac9580; }
+#terminal-footer #terminal-next { color: #fff1d6; background: var(--wine); }
+#terminal-footer button:focus-visible, #terminal-scrollback:focus-visible { outline: 2px solid #bc8340; outline-offset: 1px; }
+#bench:fullscreen { width: 100%; height: 100%; }
+#bench:fullscreen #terminal-scrollback { flex: 1; }
+@media (max-width: 650px) {
+  body.terminal-page #book { justify-content: center; }
+  #terminal-footer { gap: .2rem; }
+  #terminal-footer button { padding: .45rem; min-height: 40px; }
+  #terminal-scrollback { height: clamp(17rem, 57svh, 32rem); }
+}
+@media (max-width: 510px) {
+  #terminal-footer nav { flex: 1 0 100%; justify-content: space-between; }
+}
+@media (max-height: 500px) {
+  body.terminal-page #book { padding: .4rem; }
+  .terminal-heading { padding-block: .45rem; }
+  #terminal-scrollback { height: 50svh; }
+}
+</style>
+<noscript><style>#book>nav{display:none}</style></noscript>
+</head>
+<body class="title-page">
+<div id="book">
+<header><span id="count"></span></header>
+<main>
+  <article id="picture" class="screen wide" aria-label="Proof of Crust">
+    <h1 id="title-heading">Proof of Crust</h1>
+    <figure id="plate"><div id="title-sheet">
+      <img id="art" src="../art/village-matinee-shop.jpg" alt="The two bakery doors flank the lit windows. Ribbon wraps a parcel while the clerk and a hedgehog pass in the snow.">
+      <span id="shop-engraving" class="shop-engraving" aria-hidden="true">Proof of Crust</span>
+    </div></figure>
+    <span id="kitchen-engraving" class="shop-engraving" aria-hidden="true">Proof of Crust</span>
+    <h2 id="chapter-title" hidden></h2>
+  </article>
+  <noscript><p>Open this page in a browser with JavaScript enabled to play the walkthrough.</p></noscript>
+  <p id="caption" hidden></p>
+  <article id="cue" class="screen" aria-labelledby="speaker line" hidden><div id="cue-inner"><p id="speaker"></p><p id="line"></p></div></article>
+  <article id="bench" class="screen" aria-labelledby="bench-title" hidden>
+    <div class="terminal-heading">
+      <div id="terminal-label"></div>
+      <h1 id="bench-title" tabindex="-1"></h1>
+    </div>
+    <div id="terminal-scrollback" role="region" aria-label="Terminal transcript" tabindex="0" aria-live="off">
+      <pre id="terminal-intent"></pre>
+      <pre id="terminal-input"><code id="terminal-command"></code></pre>
+      <pre><samp id="terminal-text"></samp></pre>
+      <div id="terminal-details" hidden></div>
+    </div>
+    <footer id="terminal-footer">
+      <div class="terminal-transport">
+        <button type="button" id="terminal-play">Pause</button>
+        <button type="button" id="terminal-all">Show all</button>
+      </div>
+      <button type="button" id="terminal-fullscreen" hidden>Full screen</button>
+      <button type="button" id="terminal-static">Static version</button>
+      <nav aria-label="Terminal slide navigation">
+        <button type="button" id="terminal-prev">← Back</button>
+        <button type="button" id="terminal-next">Next →</button>
+      </nav>
+    </footer>
+  </article>
+</main>
+<nav aria-label="Slide navigation"><button id="prev">← Back</button><div class="actions"><button id="encore" hidden>After the feast</button><button id="next">Begin →</button></div></nav>
+</div>
+<script id="access-logs" type="application/json">{
+  "opening": {
+    "observed": [
+      {
+        "caller": "Pip",
+        "door": "kitchen",
+        "path": "/pies",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:16:15 [nlb-id] [listener-id] [client-ip]:58458 [destination-ip]:443 26 12 63 179 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 kitchen.bakery - - - 2026-11-27T23:16:15 Success \"CN=pip-oven\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1000",
+        "response": "HTTP/1.0 200 OK\nKITCHEN | mince pies on the cooling rack"
+      },
+      {
+        "caller": "Ribbon",
+        "door": "shopcounter",
+        "path": "/string",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:16:18 [nlb-id] [listener-id] [client-ip]:58459 [destination-ip]:443 26 12 69 176 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 shopcounter.bakery - - - 2026-11-27T23:16:18 Success \"CN=gift-wrap\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1002",
+        "response": "HTTP/1.0 200 OK\nSHOPCOUNTER | one spool of red string"
+      }
+    ]
+  },
+  "wrong-door": {
+    "observed": [
+      {
+        "caller": "Ribbon",
+        "door": "kitchen",
+        "path": "/string",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:19:43 [nlb-id] [listener-id] [client-ip]:58612 [destination-ip]:443 27 12 65 171 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 kitchen.bakery - - - 2026-11-27T23:19:43 Success \"CN=gift-wrap\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1002",
+        "response": "HTTP/1.0 404 Not Found\nNo string in the kitchen."
+      },
+      {
+        "caller": "Ribbon",
+        "door": "shopcounter",
+        "path": "/string",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:19:46 [nlb-id] [listener-id] [client-ip]:58616 [destination-ip]:443 25 12 69 176 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 shopcounter.bakery - - - 2026-11-27T23:19:46 Success \"CN=gift-wrap\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1002",
+        "response": "HTTP/1.0 200 OK\nSHOPCOUNTER | one spool of red string"
+      }
+    ]
+  },
+  "job-check": {
+    "observed": [
+      {
+        "caller": "Ribbon",
+        "door": "kitchen",
+        "path": "/string",
+        "status": "Failed:CertificateFilterNoMatch",
+        "line": "tls 3.0 2026-11-27T23:26:31 [nlb-id] [listener-id] [client-ip]:58919 [destination-ip]:443 15 - 0 0 - - - - - - - - - - 2026-11-27T23:26:31 Failed:CertificateFilterNoMatch \"-\" - -",
+        "response": "no HTTP response\nconnection ended during TLS\nOpenSSL exit 1"
+      },
+      {
+        "caller": "Ribbon",
+        "door": "shopcounter",
+        "path": "/string",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:26:34 [nlb-id] [listener-id] [client-ip]:58922 [destination-ip]:443 26 11 69 176 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 shopcounter.bakery - - - 2026-11-27T23:26:34 Success \"CN=gift-wrap\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1002",
+        "response": "HTTP/1.0 200 OK\nSHOPCOUNTER | one spool of red string"
+      },
+      {
+        "caller": "Pip",
+        "door": "kitchen",
+        "path": "/pies",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:26:37 [nlb-id] [listener-id] [client-ip]:58923 [destination-ip]:443 25 12 63 179 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 kitchen.bakery - - - 2026-11-27T23:26:37 Success \"CN=pip-oven\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1000",
+        "response": "HTTP/1.0 200 OK\nKITCHEN | mince pies on the cooling rack"
+      },
+      {
+        "caller": "Fern",
+        "door": "kitchen",
+        "path": "/pies",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:26:40 [nlb-id] [listener-id] [client-ip]:58924 [destination-ip]:443 26 12 63 179 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 kitchen.bakery - - - 2026-11-27T23:26:40 Success \"CN=fern-oven\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1001",
+        "response": "HTTP/1.0 200 OK\nKITCHEN | mince pies on the cooling rack"
+      }
+    ]
+  },
+  "delivery": {
+    "observed": [
+      {
+        "caller": "Orchard cart",
+        "door": "kitchen",
+        "path": "/pies",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:29:51 [nlb-id] [listener-id] [client-ip]:59078 [destination-ip]:443 27 13 63 179 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 kitchen.bakery - - - 2026-11-27T23:29:51 Success \"CN=apple-cart\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1000",
+        "response": "HTTP/1.0 200 OK\nKITCHEN | mince pies on the cooling rack"
+      }
+    ]
+  },
+  "dawn": {
+    "observed": [
+      {
+        "caller": "Crow (Pip’s badge)",
+        "door": "kitchen",
+        "path": "/pies",
+        "status": "Failed:ClientCertCrlHit",
+        "line": "tls 3.0 2026-11-27T23:36:24 [nlb-id] [listener-id] [client-ip]:59392 [destination-ip]:443 13 - 0 0 - - - - - - - - - - 2026-11-27T23:36:24 Failed:ClientCertCrlHit \"-\" - -",
+        "response": "no HTTP response\nconnection ended during TLS\nOpenSSL exit 1"
+      },
+      {
+        "caller": "Fern",
+        "door": "kitchen",
+        "path": "/pies",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:36:27 [nlb-id] [listener-id] [client-ip]:59394 [destination-ip]:443 27 12 63 179 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 kitchen.bakery - - - 2026-11-27T23:36:27 Success \"CN=fern-oven\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1001",
+        "response": "HTTP/1.0 200 OK\nKITCHEN | mince pies on the cooling rack"
+      },
+      {
+        "caller": "Crow (Pip’s badge)",
+        "door": "shopcounter",
+        "path": "/string",
+        "status": "Failed:ClientCertCrlHit",
+        "line": "tls 3.0 2026-11-27T23:36:56 [nlb-id] [listener-id] [client-ip]:59411 [destination-ip]:443 14 - 0 0 - - - - - - - - - - 2026-11-27T23:36:56 Failed:ClientCertCrlHit \"-\" - -",
+        "response": "no HTTP response\nconnection ended during TLS\nOpenSSL exit 1"
+      },
+      {
+        "caller": "Ribbon",
+        "door": "shopcounter",
+        "path": "/string",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:36:59 [nlb-id] [listener-id] [client-ip]:59413 [destination-ip]:443 25 12 69 176 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 shopcounter.bakery - - - 2026-11-27T23:36:59 Success \"CN=gift-wrap\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1002",
+        "response": "HTTP/1.0 200 OK\nSHOPCOUNTER | one spool of red string"
+      },
+      {
+        "caller": "Orchard cart",
+        "door": "kitchen",
+        "path": "/pies",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:37:02 [nlb-id] [listener-id] [client-ip]:59416 [destination-ip]:443 26 12 63 179 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 kitchen.bakery - - - 2026-11-27T23:37:02 Success \"CN=apple-cart\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1000",
+        "response": "HTTP/1.0 200 OK\nKITCHEN | mince pies on the cooling rack"
+      }
+    ]
+  },
+  "turtle": {
+    "observed": [
+      {
+        "caller": "Cookie courier",
+        "door": "shopcounter",
+        "path": "/string",
+        "status": "Failed:ClientCertUntrusted",
+        "line": "tls 3.0 2026-11-27T23:39:44 [nlb-id] [listener-id] [client-ip]:59557 [destination-ip]:443 14 - 0 0 - - - - - - - - - - 2026-11-27T23:39:44 Failed:ClientCertUntrusted \"-\" - -",
+        "response": "no HTTP response\nconnection ended during TLS\nOpenSSL exit 1"
+      },
+      {
+        "caller": "Ribbon",
+        "door": "shopcounter",
+        "path": "/string",
+        "status": "Success",
+        "line": "tls 3.0 2026-11-27T23:39:47 [nlb-id] [listener-id] [client-ip]:59559 [destination-ip]:443 31 16 69 176 - [certificate-arn] - TLS_AES_128_GCM_SHA256 tlsv13 x25519 shopcounter.bakery - - - 2026-11-27T23:39:47 Success \"CN=gift-wrap\" NotBefore=2026-11-27T23:04:35Z;NotAfter=2026-12-04T23:04:35Z 1002",
+        "response": "HTTP/1.0 200 OK\nSHOPCOUNTER | one spool of red string"
+      }
+    ]
+  }
+}</script>
+<script id="aws-commands" type="application/json">{
+  "counter-settings": {
+    "cmd": "$ aws elbv2 create-listener --cli-input-json file://.lab/aws-story/request.json \\\n    --query 'Listeners[0].{Port:Port,Protocol:Protocol,Mode:MutualAuthentication.Mode}'",
+    "result": "{\n  \"Port\": 443,\n  \"Protocol\": \"TLS\",\n  \"Mode\": \"verify\"\n}",
+    "moreTitle": "shopcounter.bakery listener settings",
+    "more": "$ aws elbv2 describe-listeners --load-balancer-arn \"$counter_nlb\" \\\n    --query 'Listeners[0].MutualAuthentication.{Mode:Mode,TrustStoreAssociationStatus:TrustStoreAssociationStatus,ClientCertificateIdentityFilters:ClientCertificateIdentityFilters}'\n{\n  \"Mode\": \"verify\",\n  \"TrustStoreAssociationStatus\": \"active\",\n  \"ClientCertificateIdentityFilters\": []\n}"
+  },
+  "kitchen-settings": {
+    "cmd": "$ aws elbv2 create-listener --cli-input-json file://.lab/aws-story/request.json \\\n    --query 'Listeners[0].{Port:Port,Protocol:Protocol,Mode:MutualAuthentication.Mode}'",
+    "result": "{\n  \"Port\": 443,\n  \"Protocol\": \"TLS\",\n  \"Mode\": \"verify\"\n}",
+    "moreTitle": "kitchen.bakery listener settings",
+    "more": "$ aws elbv2 describe-listeners --load-balancer-arn \"$kitchen_nlb\" \\\n    --query 'Listeners[0].MutualAuthentication.{Mode:Mode,TrustStoreAssociationStatus:TrustStoreAssociationStatus,ClientCertificateIdentityFilters:ClientCertificateIdentityFilters}'\n{\n  \"Mode\": \"verify\",\n  \"TrustStoreAssociationStatus\": \"active\",\n  \"ClientCertificateIdentityFilters\": []\n}"
+  },
+  "two-doors": {
+    "cmd": "$ aws elbv2 describe-trust-stores --trust-store-arns \"$store\" \\\n    --query 'TrustStores[0].{NumberOfCaCertificates:NumberOfCaCertificates,Status:Status}'",
+    "result": "{\n  \"NumberOfCaCertificates\": 2,\n  \"Status\": \"ACTIVE\"\n}",
+    "moreTitle": "Issuers in the uploaded CA bundle",
+    "more": "$ openssl crl2pkcs7 -nocrl -certfile \"$state/pki/shared.pem\" | \\\n    openssl pkcs7 -print_certs -noout\nsubject=CN=Proof of Crust CA\nissuer=CN=Proof of Crust CA\n\nsubject=CN=Fair orchard CA\nissuer=CN=Fair orchard CA"
+  },
+  "pip-cert": {
+    "cmd": "$ openssl x509 -in apple.pem -noout -nameopt RFC2253 \\\n    -subject -issuer -serial -ext subjectAltName",
+    "result": "subject=CN=pip-oven\nissuer=CN=Proof of Crust CA\nserial=1000\nX509v3 Subject Alternative Name: \n    URI:spiffe://bakery/oven/pip"
+  },
+  "fern-cert": {
+    "cmd": "$ openssl x509 -in spruce.pem -noout -nameopt RFC2253 \\\n    -subject -issuer -serial -ext subjectAltName",
+    "result": "subject=CN=fern-oven\nissuer=CN=Proof of Crust CA\nserial=1001\nX509v3 Subject Alternative Name: \n    URI:spiffe://bakery/oven/fern"
+  },
+  "ribbon-cert": {
+    "cmd": "$ openssl x509 -in ribbon.pem -noout -nameopt RFC2253 \\\n    -subject -issuer -serial -ext subjectAltName",
+    "result": "subject=CN=gift-wrap\nissuer=CN=Proof of Crust CA\nserial=1002\nX509v3 Subject Alternative Name: \n    URI:spiffe://bakery/gifts"
+  },
+  "hare-cert": {
+    "cmd": "$ openssl x509 -in cart.pem -noout -nameopt RFC2253 \\\n    -subject -issuer -serial -ext subjectAltName",
+    "result": "subject=CN=apple-cart\nissuer=CN=Fair orchard CA\nserial=1000\nX509v3 Subject Alternative Name: \n    URI:spiffe://orchard/fair/apple-cart"
+  },
+  "cookie-cert": {
+    "cmd": "$ openssl x509 -in cookie-guest/turtle.pem -noout -nameopt RFC2253 \\\n    -subject -issuer -serial -ext subjectAltName",
+    "result": "subject=CN=cookie-courier\nissuer=CN=Cookie Factory CA\nserial=1000\nX509v3 Subject Alternative Name: \n    URI:spiffe://cookies/fair/turtle"
+  },
+  "receipts": {
+    "cmd": "$ printf 'GET /pies HTTP/1.0\\r\\nHost: kitchen.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$kitchen_host:443\" -servername kitchen.bakery \\\n    -verify_hostname kitchen.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert apple.pem -key apple.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 200 OK\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:16:15 GMT\nContent-Type: text/plain\nContent-Length: 41\n\nKITCHEN | mince pies on the cooling rack",
+    "scene": "opening",
+    "index": 0
+  },
+  "opening-ribbon": {
+    "cmd": "$ printf 'GET /string HTTP/1.0\\r\\nHost: shopcounter.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$counter_host:443\" -servername shopcounter.bakery \\\n    -verify_hostname shopcounter.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert ribbon.pem -key ribbon.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 200 OK\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:16:18 GMT\nContent-Type: text/plain\nContent-Length: 38\n\nSHOPCOUNTER | one spool of red string",
+    "scene": "opening",
+    "index": 1
+  },
+  "wrong-receipt": {
+    "cmd": "$ printf 'GET /string HTTP/1.0\\r\\nHost: kitchen.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$kitchen_host:443\" -servername kitchen.bakery \\\n    -verify_hostname kitchen.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert ribbon.pem -key ribbon.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 404 Not Found\n\nNo string in the kitchen.",
+    "moreTitle": "Full HTTP response",
+    "more": "HTTP/1.0 404 Not Found\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:19:43 GMT\nContent-Type: text/plain\nContent-Length: 26\n\nNo string in the kitchen.",
+    "scene": "wrong-door",
+    "index": 0
+  },
+  "wrong-counter": {
+    "cmd": "$ printf 'GET /string HTTP/1.0\\r\\nHost: shopcounter.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$counter_host:443\" -servername shopcounter.bakery \\\n    -verify_hostname shopcounter.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert ribbon.pem -key ribbon.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 200 OK\n\nSHOPCOUNTER | one spool of red string",
+    "moreTitle": "Full HTTP response",
+    "more": "HTTP/1.0 200 OK\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:19:46 GMT\nContent-Type: text/plain\nContent-Length: 38\n\nSHOPCOUNTER | one spool of red string",
+    "scene": "wrong-door",
+    "index": 1
+  },
+  "job-check": {
+    "cmd": "$ printf 'GET /string HTTP/1.0\\r\\nHost: kitchen.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$kitchen_host:443\" -servername kitchen.bakery \\\n    -verify_hostname kitchen.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert ribbon.pem -key ribbon.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP response: none\nOpenSSL exit: 1",
+    "moreTitle": "OpenSSL state trace (excerpt)",
+    "more": "SSL_connect:before SSL initialization\nSSL_connect:SSLv3/TLS write client hello\nSSL_connect:SSLv3/TLS write client hello\nSSL_connect:SSLv3/TLS read server hello\nSSL_connect:TLSv1.3 read encrypted extensions\nSSL_connect:SSLv3/TLS read server certificate request\nSSL_connect:SSLv3/TLS read server certificate\nSSL_connect:TLSv1.3 read server certificate verify\nSSL_connect:SSLv3/TLS read finished\nSSL_connect:SSLv3/TLS write change cipher spec\nSSL_connect:SSLv3/TLS write client certificate\nSSL_connect:SSLv3/TLS write certificate verify\nSSL_connect:SSLv3/TLS write finished",
+    "scene": "job-check",
+    "index": 0,
+    "note": "The kitchen returned HTTP on 8 earlier attempts before this confirmed refusal."
+  },
+  "filtered-counter": {
+    "cmd": "$ printf 'GET /string HTTP/1.0\\r\\nHost: shopcounter.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$counter_host:443\" -servername shopcounter.bakery \\\n    -verify_hostname shopcounter.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert ribbon.pem -key ribbon.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 200 OK\n\nSHOPCOUNTER | one spool of red string",
+    "moreTitle": "Full HTTP response",
+    "more": "HTTP/1.0 200 OK\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:26:34 GMT\nContent-Type: text/plain\nContent-Length: 38\n\nSHOPCOUNTER | one spool of red string",
+    "scene": "job-check",
+    "index": 1
+  },
+  "filtered-pip": {
+    "cmd": "$ printf 'GET /pies HTTP/1.0\\r\\nHost: kitchen.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$kitchen_host:443\" -servername kitchen.bakery \\\n    -verify_hostname kitchen.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert apple.pem -key apple.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 200 OK\n\nKITCHEN | mince pies on the cooling rack",
+    "moreTitle": "Full HTTP response",
+    "more": "HTTP/1.0 200 OK\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:26:37 GMT\nContent-Type: text/plain\nContent-Length: 41\n\nKITCHEN | mince pies on the cooling rack",
+    "scene": "job-check",
+    "index": 2
+  },
+  "filtered-fern": {
+    "cmd": "$ printf 'GET /pies HTTP/1.0\\r\\nHost: kitchen.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$kitchen_host:443\" -servername kitchen.bakery \\\n    -verify_hostname kitchen.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert spruce.pem -key spruce.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 200 OK\n\nKITCHEN | mince pies on the cooling rack",
+    "moreTitle": "Full HTTP response",
+    "more": "HTTP/1.0 200 OK\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:26:40 GMT\nContent-Type: text/plain\nContent-Length: 41\n\nKITCHEN | mince pies on the cooling rack",
+    "scene": "job-check",
+    "index": 3
+  },
+  "cart-receipt": {
+    "cmd": "$ printf 'GET /pies HTTP/1.0\\r\\nHost: kitchen.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$kitchen_host:443\" -servername kitchen.bakery \\\n    -verify_hostname kitchen.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert cart.pem -key cart.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 200 OK\n\nKITCHEN | mince pies on the cooling rack",
+    "moreTitle": "Full HTTP response",
+    "more": "HTTP/1.0 200 OK\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:29:51 GMT\nContent-Type: text/plain\nContent-Length: 41\n\nKITCHEN | mince pies on the cooling rack",
+    "scene": "delivery",
+    "index": 0
+  },
+  "dawn-check": {
+    "cmd": "$ printf 'GET /pies HTTP/1.0\\r\\nHost: kitchen.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$kitchen_host:443\" -servername kitchen.bakery \\\n    -verify_hostname kitchen.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert apple.pem -key apple.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP response: none\nOpenSSL exit: 1",
+    "moreTitle": "OpenSSL state trace (excerpt)",
+    "more": "SSL_connect:before SSL initialization\nSSL_connect:SSLv3/TLS write client hello\nSSL_connect:SSLv3/TLS write client hello\nSSL_connect:SSLv3/TLS read server hello\nSSL_connect:TLSv1.3 read encrypted extensions\nSSL_connect:SSLv3/TLS read server certificate request\nSSL_connect:SSLv3/TLS read server certificate\nSSL_connect:TLSv1.3 read server certificate verify\nSSL_connect:SSLv3/TLS read finished\nSSL_connect:SSLv3/TLS write change cipher spec\nSSL_connect:SSLv3/TLS write client certificate\nSSL_connect:SSLv3/TLS write certificate verify\nSSL_connect:SSLv3/TLS write finished\nSSL3 alert write:fatal:unexpected message",
+    "scene": "dawn",
+    "index": 0,
+    "note": "The kitchen returned HTTP on 7 earlier attempts before this confirmed refusal."
+  },
+  "dawn-fern": {
+    "cmd": "$ printf 'GET /pies HTTP/1.0\\r\\nHost: kitchen.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$kitchen_host:443\" -servername kitchen.bakery \\\n    -verify_hostname kitchen.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert spruce.pem -key spruce.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 200 OK\n\nKITCHEN | mince pies on the cooling rack",
+    "moreTitle": "Full HTTP response",
+    "more": "HTTP/1.0 200 OK\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:36:27 GMT\nContent-Type: text/plain\nContent-Length: 41\n\nKITCHEN | mince pies on the cooling rack",
+    "scene": "dawn",
+    "index": 1
+  },
+  "dawn-counter-crow": {
+    "cmd": "$ printf 'GET /string HTTP/1.0\\r\\nHost: shopcounter.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$counter_host:443\" -servername shopcounter.bakery \\\n    -verify_hostname shopcounter.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert apple.pem -key apple.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP response: none\nOpenSSL exit: 1",
+    "moreTitle": "OpenSSL state trace (excerpt)",
+    "more": "SSL_connect:before SSL initialization\nSSL_connect:SSLv3/TLS write client hello\nSSL_connect:SSLv3/TLS write client hello\nSSL_connect:SSLv3/TLS read server hello\nSSL_connect:TLSv1.3 read encrypted extensions\nSSL_connect:SSLv3/TLS read server certificate request\nSSL_connect:SSLv3/TLS read server certificate\nSSL_connect:TLSv1.3 read server certificate verify\nSSL_connect:SSLv3/TLS read finished\nSSL_connect:SSLv3/TLS write change cipher spec\nSSL_connect:SSLv3/TLS write client certificate\nSSL_connect:SSLv3/TLS write certificate verify\nSSL_connect:SSLv3/TLS write finished",
+    "scene": "dawn",
+    "index": 2
+  },
+  "dawn-counter-ribbon": {
+    "cmd": "$ printf 'GET /string HTTP/1.0\\r\\nHost: shopcounter.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$counter_host:443\" -servername shopcounter.bakery \\\n    -verify_hostname shopcounter.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert ribbon.pem -key ribbon.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 200 OK\n\nSHOPCOUNTER | one spool of red string",
+    "moreTitle": "Full HTTP response",
+    "more": "HTTP/1.0 200 OK\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:36:59 GMT\nContent-Type: text/plain\nContent-Length: 38\n\nSHOPCOUNTER | one spool of red string",
+    "scene": "dawn",
+    "index": 3
+  },
+  "dawn-cart": {
+    "cmd": "$ printf 'GET /pies HTTP/1.0\\r\\nHost: kitchen.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$kitchen_host:443\" -servername kitchen.bakery \\\n    -verify_hostname kitchen.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert cart.pem -key cart.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 200 OK\n\nKITCHEN | mince pies on the cooling rack",
+    "moreTitle": "Full HTTP response",
+    "more": "HTTP/1.0 200 OK\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:37:02 GMT\nContent-Type: text/plain\nContent-Length: 41\n\nKITCHEN | mince pies on the cooling rack",
+    "scene": "dawn",
+    "index": 4
+  },
+  "cookie-check": {
+    "cmd": "$ printf 'GET /string HTTP/1.0\\r\\nHost: shopcounter.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$counter_host:443\" -servername shopcounter.bakery \\\n    -verify_hostname shopcounter.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert cookie-guest/turtle.pem -key cookie-guest/turtle.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP response: none\nOpenSSL exit: 1",
+    "moreTitle": "OpenSSL state trace (excerpt)",
+    "more": "SSL_connect:before SSL initialization\nSSL_connect:SSLv3/TLS write client hello\nSSL_connect:SSLv3/TLS write client hello\nSSL_connect:SSLv3/TLS read server hello\nSSL_connect:TLSv1.3 read encrypted extensions\nSSL_connect:SSLv3/TLS read server certificate request\nSSL_connect:SSLv3/TLS read server certificate\nSSL_connect:TLSv1.3 read server certificate verify\nSSL_connect:SSLv3/TLS read finished\nSSL_connect:SSLv3/TLS write change cipher spec\nSSL_connect:SSLv3/TLS write client certificate\nSSL_connect:SSLv3/TLS write certificate verify\nSSL_connect:SSLv3/TLS write finished",
+    "scene": "turtle",
+    "index": 0
+  },
+  "cookie-ribbon": {
+    "cmd": "$ printf 'GET /string HTTP/1.0\\r\\nHost: shopcounter.bakery\\r\\nConnection: close\\r\\n\\r\\n' | \\\n  openssl s_client -connect \"$counter_host:443\" -servername shopcounter.bakery \\\n    -verify_hostname shopcounter.bakery -verify_return_error \\\n    -CAfile proof-of-crust/doors/ca.pem -cert ribbon.pem -key ribbon.key \\\n    -quiet -ignore_unexpected_eof -state -tls1_3",
+    "result": "HTTP/1.0 200 OK\n\nSHOPCOUNTER | one spool of red string",
+    "moreTitle": "Full HTTP response",
+    "more": "HTTP/1.0 200 OK\nServer: BaseHTTP/0.6 Python/3.9.25\nDate: Fri, 27 Nov 2026 23:39:47 GMT\nContent-Type: text/plain\nContent-Length: 38\n\nSHOPCOUNTER | one spool of red string",
+    "scene": "turtle",
+    "index": 1
+  },
+  "kitchen-filter": {
+    "cmd": "$ aws elbv2 modify-listener --listener-arn \"$kitchen_listener\" \\\n    --mutual-authentication \"Mode=verify,TrustStoreArn=$store,ClientCertificateIdentityFilters=[{Field=san-uri,Action=accept,MatchType=prefix,Value=spiffe://bakery/oven/},{Field=san-uri,Action=accept,MatchType=exact,Value=spiffe://orchard/fair/apple-cart}]\" \\\n    --query 'Listeners[0].MutualAuthentication.ClientCertificateIdentityFilters'",
+    "result": "[\n  {\n    \"Field\": \"san-uri\",\n    \"Action\": \"accept\",\n    \"MatchType\": \"prefix\",\n    \"Value\": \"spiffe://bakery/oven/\"\n  },\n  {\n    \"Field\": \"san-uri\",\n    \"Action\": \"accept\",\n    \"MatchType\": \"exact\",\n    \"Value\": \"spiffe://orchard/fair/apple-cart\"\n  }\n]",
+    "moreTitle": "Kitchen and shop counter listener settings",
+    "more": "# kitchen.bakery\n$ aws elbv2 describe-listeners --load-balancer-arn \"$kitchen_nlb\" \\\n    --query 'Listeners[].MutualAuthentication.{Mode:Mode,TrustStoreAssociationStatus:TrustStoreAssociationStatus,ClientCertificateIdentityFilters:ClientCertificateIdentityFilters}'\n[\n  {\n    \"Mode\": \"verify\",\n    \"TrustStoreAssociationStatus\": \"active\",\n    \"ClientCertificateIdentityFilters\": [\n      {\n        \"Field\": \"san-uri\",\n        \"Action\": \"accept\",\n        \"MatchType\": \"prefix\",\n        \"Value\": \"spiffe://bakery/oven/\"\n      },\n      {\n        \"Field\": \"san-uri\",\n        \"Action\": \"accept\",\n        \"MatchType\": \"exact\",\n        \"Value\": \"spiffe://orchard/fair/apple-cart\"\n      }\n    ]\n  }\n]\n\n# shopcounter.bakery\n$ aws elbv2 describe-listeners --load-balancer-arn \"$counter_nlb\" \\\n    --query 'Listeners[].MutualAuthentication.{Mode:Mode,TrustStoreAssociationStatus:TrustStoreAssociationStatus,ClientCertificateIdentityFilters:ClientCertificateIdentityFilters}'\n[\n  {\n    \"Mode\": \"verify\",\n    \"TrustStoreAssociationStatus\": \"active\",\n    \"ClientCertificateIdentityFilters\": []\n  }\n]"
+  },
+  "sign-crl": {
+    "cmd": "$ openssl ca -batch -config bakery/ca.cnf \\\n    -revoke apple.pem -crl_reason keyCompromise\n$ openssl ca -batch -config bakery/ca.cnf -gencrl -out bakery.crl.pem\n$ openssl crl -in bakery.crl.pem -noout -text |\n    awk '/Issuer:|Serial Number:|Key Compromise/ {print} /Authority Key Identifier:/ {print; getline; print}'\n$ openssl x509 -in bakery/ca.pem -noout -ext subjectKeyIdentifier",
+    "result": "    Issuer: CN=Proof of Crust CA\n        X509v3 Authority Key Identifier: \n            8F:F1:C8:79:A8:32:50:EA:98:D3:89:A9:6C:B2:29:93:1C:71:5F:4E\n    Serial Number: 1000\n                Key Compromise\nX509v3 Subject Key Identifier: \n    8F:F1:C8:79:A8:32:50:EA:98:D3:89:A9:6C:B2:29:93:1C:71:5F:4E",
+    "moreTitle": "Verify the CRL signature",
+    "more": "$ openssl crl -in bakery.crl.pem -noout -verify -CAfile bakery/ca.pem\nverify OK"
+  },
+  "recall": {
+    "cmd": "$ aws s3 cp \"$state/pki/bakery.crl.pem\" \"s3://$bucket/bakery.crl.pem\" --only-show-errors\n$ aws elbv2 add-trust-store-revocations --trust-store-arn \"$store\" \\\n    --revocation-contents \"RevocationType=CRL,S3Bucket=$bucket,S3Key=bakery.crl.pem\" \\\n    --query 'TrustStoreRevocations[].RevocationId' --output text",
+    "result": "1",
+    "moreTitle": "Verify the registered CRL",
+    "more": "# The managed run retrieves the registered file and compares its DER bytes.\nlocation=$(aws elbv2 get-trust-store-revocation-content --trust-store-arn \"$store\" \\\n  --revocation-id \"$ids\" --query Location --output text)\ncurl --fail --silent --show-error \"$location\" --output \"$state/registered.crl.tmp\"\nopenssl crl -in \"$state/registered.crl.tmp\" -outform DER -out \"$state/registered.der\"\nopenssl crl -in \"$state/pki/bakery.crl.pem\" -outform DER -out \"$state/intended.der\"\ncmp \"$state/intended.der\" \"$state/registered.der\""
+  }
+}</script>
+<script id="walkthrough-sequence">
+const cards = [
+  { id:'proof-of-crust', title:'Proof of Crust', art:['title',0,1,1], wide:true, alt:'The two bakery doors flank the lit windows. Ribbon wraps a parcel while the clerk and a hedgehog pass in the snow.' },
+  { id:'the-feast-pies', title:'The feast pies', speaker:'Village Clerk', line:'Proof of Crust has baked for every winter feast in my ledger. Today we’ll serve the pies in the village hall at noon.' },
+  { id:'six-at-the-kitchen', title:'Feast morning, six o’clock', chapterTitle:true, art:['feastMorning',0,1,1], wide:true, alt:'At dawn a crow stands outside the bakery’s right-hand kitchen door with a brass apple badge.' },
+  { id:'a-remarkable-caller', title:'A remarkable caller', speaker:'Village Clerk', line:'Earlier today, a crow presented a badge at the kitchen door. Neither of the bakers here has feathers. So this is quite remarkable.' },
+  { id:'the-day-before', title:'The day before the feast', chapterTitle:true, art:['cover',0,1,1], wide:true, alt:'Ribbon wraps a parcel in the left window. Pies cool in the right window as the clerk and the hedgehog pass the bakery.' },
+  { id:'the-first-batch', title:'The first batch', speaker:'Village Clerk', line:'The first batch was cooling in the window. The hedgehog was on his third lap with the same parcel.' },
+
+  { id:'shopcounter', title:'String at the shop counter', art:['counterFront',0,1,1], wide:true, alt:'A shallow brass badge reader sits beside the shop counter’s red door. In the window, Ribbon wraps a parcel beside a spool of string.', caption:'shopcounter.bakery' },
+  { id:'the-clerk', title:'The village clerk', speaker:'Village Clerk', line:'My usual duty is to count the lampposts. Twenty-three last year. Twenty-four in 1961, when I counted the one outside the bakery twice.' },
+  { id:'kitchen', title:'Pies for the village', art:['kitchenFront',0,1,1], wide:true, alt:'Six lattice pies cool in the kitchen window. A brass badge reader projects from the stone jamb beside the red door’s handle.', caption:'kitchen.bakery' },
+  { id:'the-two-seals', title:'Through the glass', speaker:'Village Clerk', line:'The left door led to Ribbon’s wrapping counter. The right led to the kitchen. I counted six feast pies through the glass.' },
+  { id:'counter-settings', title:'Open the shop counter', evidence:'counter-settings' },
+  { id:'kitchen-settings', title:'Open the kitchen', evidence:'kitchen-settings' },
+  { id:'two-doors', title:'Who can issue badges for both doors?', evidence:'two-doors' },
+
+  { id:'pip', title:'Pip, the lead baker', art:['bakerPip',0,1,1], wide:true, alt:'Pip holds a lit taper to the kindling in the brick oven. The brass apple at her neck bears her name, a mouse and the red bakery seal.', caption:'Pip, the lead baker' },
+  { id:'pips-hours', title:'The early shift', speaker:'Village Clerk', line:'At a quarter to five, Pip opens the kitchen with her brass apple and lights the ovens. My own duties begin at nine.' },
+  { id:'pip-cert', title:'The certificate in Pip’s apple', evidence:'pip-cert' },
+  { id:'fern', title:'Fern, the apprentice', art:['bakerFern',0,1,1], wide:true, alt:'Fern, a badger in a teal apron and oven mitts, slides a tray of four pies onto the cooling rack. Her brass spruce bears the same red pie seal.', caption:'Fern, the apprentice' },
+  { id:'ferns-hours', title:'The next shift', speaker:'Village Clerk', line:'Fern takes over from Pip when the first pies come out.' },
+  { id:'fern-cert', title:'The certificate in Fern’s spruce', evidence:'fern-cert' },
+  { id:'ribbon', title:'Ribbon, the gift wrapper', art:['wrapperRibbon',0,1,1], wide:true, alt:'Ribbon ties a parcel at the wrapping counter. Behind her are shelves of string. Her brass bow badge bears the bakery seal.', caption:'Ribbon, the gift wrapper' },
+  { id:'ribbons-trade', title:'A length of string', speaker:'Village Clerk', line:'Ribbon can judge the length of string for a box at twenty paces, provided nobody moves the box.' },
+  { id:'ribbon-cert', title:'The certificate in Ribbon’s bow', evidence:'ribbon-cert' },
+  { id:'hare', title:'The orchard hare', art:['orchardHare',0,1,1], wide:true, alt:'The hare examines an apple beside his loaded cart. A brass plaque on the crate reads CART and bears the orchard’s green tree seal.', caption:'The orchard hare' },
+  { id:'the-apple-cart', title:'The orchard’s cart', speaker:'Village Clerk', line:'The hare brings the apples for the filling. The orchard issued the badge to his cart. I have yet to see it make the trip without him.' },
+  { id:'hare-cert', title:'The orchard’s certificate for the cart', evidence:'hare-cert' },
+  { id:'crow', title:'The Pie Pincher', art:['watchingCrow',0,1,1], wide:true, alt:'A black crow peers through the closed kitchen window at the cooling pies. His breast is bare.', caption:'The Pie Pincher' },
+  { id:'a-second-census', title:'A second census', speaker:'Village Clerk', line:'From the windowsill the crow had counted every pie on the cooling rack. He declined to say what the figure was for.' },
+
+  { id:'opening', title:'Pip at the kitchen door', art:['pipAtReader',0,1,1], wide:true, alt:'Pip holds her engraved brass apple just above a little brass dish on the stone jamb of the red kitchen door.', caption:'The morning before the feast' },
+  { id:'door-reader', title:'The brass reader', art:['brassReader',0,1,1], wide:true, alt:'A shallow brass dish on a hinged arm swings out from the jamb. A separate brass lever opens the red door.', caption:'The kitchen badge reader' },
+  { id:'badge-reader', title:'A little arithmetic', speaker:'Village Clerk', line:'Pip holds her apple to the brass reader. The latch lifts. I’m told the magic is mostly arithmetic.' },
+  { id:'receipts', title:'Pip asks the kitchen for pies', evidence:'receipts' },
+  { id:'ribbon-at-the-counter', title:'Ribbon goes for string', art:['counterString',0,1,1], wide:true, alt:'Ribbon holds her brass bow to the reader. The shop-counter door opens behind her and a full spool of red string sits in the wrapping window.', caption:'Ribbon at the shop counter' },
+  { id:'opening-ribbon', title:'Ribbon asks the counter for string', evidence:'opening-ribbon' },
+  { id:'wrong-door', title:'Ribbon in the kitchen', art:['ribbonInside',0,1,1], wide:true, alt:'Ribbon is just inside the open red kitchen door. She holds up an empty spool beside a rack of pies. Her brass bow still has its bakery seal.' },
+  { id:'only-string', title:'Ribbon explains', speaker:'Ribbon', line:'“I only came for the string.”' },
+  { id:'ribbons-seal', title:'The clerk makes a note', speaker:'Village Clerk', line:'The kitchen door saw the bakery seal on Ribbon’s bow and let her in. She had come to the wrong room with a perfectly good badge.' },
+  { id:'wrong-receipt', title:'Ribbon asks the kitchen for string', evidence:'wrong-receipt' },
+  { id:'shift', title:'Bakers and apple deliveries only', art:['details',3], alt:'Pip’s apple and Fern’s spruce lie on an oven-print apron. Each badge carries its own name and the bakery pie seal.' },
+  { id:'kitchen-list', title:'The kitchen list', speaker:'Village Clerk', line:'After the incident with the spool, the kitchen began checking the job on each badge. Only the bakers and the orchard’s apple cart could enter. The cart had its papers in order.' },
+  { id:'kitchen-filter', title:'Change the kitchen’s entry rules', evidence:'kitchen-filter' },
+  { id:'ribbon-at-the-kitchen', title:'The kitchen stays shut', art:['ribbonRefused',0,1,1], wide:true, alt:'Ribbon stands in the snow with her empty spool and offers the same brass bow. The kitchen door stays shut, with the pies behind glass.', caption:'The kitchen stays shut' },
+  { id:'job-check', title:'Ribbon tries the kitchen again', evidence:'job-check' },
+  { id:'filtered-counter', title:'Ribbon takes her spool next door', evidence:'filtered-counter' },
+
+  { id:'delivery', title:'Make way for the apples', art:['appleDelivery',0,1,1], wide:true, alt:'The hare parks the cart beside the open red door. Its plate is engraved CART and bears the green orchard seal. Fern has an apple between her oven mitts.' },
+  { id:'apple-inspection', title:'The last apple', speaker:'Village Clerk', line:'Fern was down to one apple when the hare rolled up with a crate for the last batch of mince pies. The cart was on the kitchen list.' },
+  { id:'cart-receipt', title:'The hare brings the cart to the kitchen', evidence:'cart-receipt' },
+
+  { id:'market', title:'An apple in the snow', art:['ciderStallEvening',0,1,1], wide:true, alt:'Pip faces the cider stall with her apron over one arm. Her brass apple lies face up in the snow behind her.', caption:'The cider stall, after work' },
+  { id:'pips-cider', title:'A mug for Pip', speaker:'Village Clerk', line:'Pip had been baking since a quarter to five. The cider seller had saved her a mug. She did a little jig, and her brass apple slipped into the snow.' },
+  { id:'finders-keepers', title:'Breakfast plans', art:['crowFindsApple',0,1,1], wide:true, alt:'The crow lifts Pip’s engraved brass apple from the snow by its loop. The red bakery seal is visible.' },
+  { id:'breakfast-plans', title:'Breakfast plans', speaker:'Village Clerk', line:'The crow’s first badge had Pip’s name on it. He considered pie for supper, but felt a burglary deserved a good night’s sleep. He settled on six in the morning.' },
+  { id:'report', title:'One missing apple', art:['recalledAppleLedger',0,1,1], wide:true, alt:'The bakery ledger bears a red pie seal. A red X marks Pip’s apple, serial 1000. Fern’s spruce, serial 1001, has no mark.', caption:'The bakery ledger, that evening' },
+  { id:'loss-reported', title:'The loss is reported', speaker:'Village Clerk', line:'Pip reported her missing badge after supper. Proof of Crust entered her apple on its revocation list. The crow slept through the entire proceeding.' },
+  { id:'sign-crl', title:'Sign the bakery’s revocation list', evidence:'sign-crl' },
+  { id:'recall', title:'Revoke the brass apple', evidence:'recall' },
+
+  { id:'dawn', title:'Back at the kitchen, six o’clock', chapterTitle:true, art:['crowAtReader',0,1,1], wide:true, alt:'The crow holds Pip’s brass apple in his beak beside the brass reader. The red door is shut. He can see the pies through the glass.' },
+  { id:'crow-on-the-step', title:'The crow stays outside', speaker:'Village Clerk', line:'The crow held Pip’s apple to the reader. The kitchen door stayed shut.' },
+  { id:'the-handle', title:'The crow’s diagnosis', speaker:'Pie Pincher', line:'“It’s the handle.”' },
+  { id:'dawn-check', title:'The Pie Pincher tries Pip’s revoked badge', evidence:'dawn-check' },
+  { id:'ferns-shift', title:'Fern opens the kitchen', art:['fernEnters',0,1,1], wide:true, alt:'Fern pushes the red door inward on its right-hand hinges and steps from the snow onto the kitchen floor. Her spruce badge hangs from her apron. The reader stays on the left stone jamb.', caption:'Fern’s shift, one minute later' },
+  { id:'dawn-fern', title:'Fern opens the kitchen with her own badge', evidence:'dawn-fern' },
+  { id:'place-for-the-crow', title:'An invitation', speaker:'Village Clerk', line:'At noon Fern brought the pies to the village hall. I’d invited the crow myself. He always tries the sneaky way first.' },
+  { id:'feast', title:'The feast at the village hall', art:['villageFeast',0,1,1], wide:true, alt:'Fern and the crow sit at the long table in the village hall. Beside the turtle clerk’s pie, his notebook reads “Lampposts — 23”.', caption:'Noon at the village hall' }
+];
+const appendix = [
+  { id:'cookie-courier', title:'The sleepy cookie courier', art:['cast',5], alt:'A turtle in a checked cap lowers a biscuit into a tin. His apron bears the cookie factory’s scalloped badge.', caption:'The cookie factory' },
+  { id:'the-cookie-tin', title:'An errand for the courier', speaker:'Village Clerk', line:'The cookie courier had filled his tin and used the last of his string. He put on his factory badge and went to see Ribbon.' },
+  { id:'cookie-cert', title:'Who signed the courier’s biscuit badge?', evidence:'cookie-cert' },
+  { id:'cookie-check', title:'The cookie courier asks the counter for string', evidence:'cookie-check' },
+  { id:'cookie-ribbon', title:'Ribbon tries the same counter with her bow', evidence:'cookie-ribbon' },
+
+  { id:'wrong-counter', title:'Before the rule change, Ribbon gets her string', evidence:'wrong-counter' },
+  { id:'filtered-pip', title:'After the rule change, Pip uses her apple', evidence:'filtered-pip' },
+  { id:'filtered-fern', title:'After the rule change, Fern uses her spruce', evidence:'filtered-fern' },
+  { id:'dawn-counter-crow', title:'After revocation, the crow tries the counter', evidence:'dawn-counter-crow' },
+  { id:'dawn-counter-ribbon', title:'After revocation, Ribbon opens the counter', evidence:'dawn-counter-ribbon' },
+  { id:'dawn-cart', title:'After revocation, the orchard cart opens the kitchen', evidence:'dawn-cart' }
+];
+const accessLogs = JSON.parse(document.getElementById('access-logs').textContent);
+const commands = JSON.parse(document.getElementById('aws-commands').textContent);
+// Each connection and its listener record share one index in the AWS capture.
+const offeredCertificates = {
+  Pip: { key: 'pip-cert', name: 'Pip’s certificate' },
+  Fern: { key: 'fern-cert', name: 'Fern’s certificate' },
+  Ribbon: { key: 'ribbon-cert', name: 'Ribbon’s certificate' },
+  'Orchard cart': { key: 'hare-cert', name: 'the cart’s certificate' },
+  'Crow (Pip’s badge)': { key: 'pip-cert', name: 'Pip’s lost certificate' },
+  'Cookie courier': { key: 'cookie-cert', name: 'the courier’s certificate' },
+};
+
+function connectionSlices(card, entry) {
+  const record = accessLogs[entry.scene].observed[entry.index];
+  const credential = offeredCertificates[record.caller];
+  const door = record.door === 'kitchen' ? 'kitchen' : 'shop counter';
+  const host = record.door + '.bakery';
+  const succeeded = record.status === 'Success';
+  const statics = [{ label: 'Offered certificate', text: commands[credential.key].result }];
+  let output, highlight;
+  if (succeeded) {
+    output = entry.more || entry.result;
+    highlight = output.split('\n')[0];
+  } else {
+    const traceTail = entry.more.split('\n').slice(-2).join('\n');
+    output = '# OpenSSL trace (last two captured lines)\n' + traceTail
+      + '\n\n# Probe summary\n' + entry.result;
+    highlight = 'HTTP response: none';
+    statics.push({ label: entry.moreTitle, text: entry.more });
+  }
+
+  const logTitle = {
+    Success: 'The ' + door + ' NLB accepts ' + credential.name,
+    'Failed:CertificateFilterNoMatch': 'Ribbon’s certificate misses the kitchen filter',
+    'Failed:ClientCertCrlHit': 'The ' + door + ' NLB finds Pip’s serial on the CRL',
+    'Failed:ClientCertUntrusted': 'The shop counter NLB rejects the cookie issuer',
+  }[record.status];
+
+  const responseTitle = {
+    'cart-receipt': 'The apple cart gets a kitchen receipt',
+    'dawn-check': 'The crow gets no HTTP response from the kitchen',
+    'dawn-counter-crow': 'The crow gets no HTTP response from the counter',
+  }[card.id] || card.title;
+  return [
+    {
+      id: card.id, title: responseTitle, label: 'Request and response',
+      intent: '# Request ' + record.path + ' from ' + host + ' using ' + credential.name + '.',
+      command: entry.cmd, output, highlight, staticRows: statics, note: entry.note,
+    },
+    {
+      id: card.id + '-log', title: logTitle, label: 'NLB access log',
+      intent: '# Read tls_verify_status for the same connection to ' + host + '.',
+      command: '', output: record.line, highlight: record.status,
+    },
+  ];
+}
+
+const operations = {
+  'counter-settings': ['Listener creation', '# Create the TLS listener for shopcounter.bakery.'],
+  'kitchen-settings': ['Listener creation', '# Create the TLS listener for kitchen.bakery.'],
+  'two-doors': ['Trust store', '# Count the CAs in the shared trust store.'],
+  'pip-cert': ['Client certificate', '# Read the issuer, subject, serial and URI SAN from Pip’s certificate.'],
+  'fern-cert': ['Client certificate', '# Read the issuer, subject, serial and URI SAN from Fern’s certificate.'],
+  'ribbon-cert': ['Client certificate', '# Read the issuer, subject, serial and URI SAN from Ribbon’s certificate.'],
+  'hare-cert': ['Client certificate', '# Read the issuer and URI SAN the orchard put on the cart’s certificate.'],
+  'cookie-cert': ['Client certificate', '# Read the issuer of the cookie courier’s certificate.'],
+  'kitchen-filter': ['Listener change', '# Accept the bakers’ URI prefix or the apple cart’s exact URI at kitchen.bakery.'],
+  'sign-crl': ['Certificate revocation', '# Revoke Pip’s serial, sign the CRL and read its entry.'],
+  'recall': ['CRL registration', '# Upload the signed CRL and register it with the shared trust store.'],
+};
+
+// The saved follow-up transcripts put the shell prompt and continuation lines
+// immediately before their response. Preserve both sides of that boundary.
+function recordedCommand(transcript) {
+  const lines = transcript.split('\n');
+  let end = 1;
+  while (end < lines.length && lines[end - 1].endsWith('\\')) end++;
+  return { command: lines.slice(0, end).join('\n'), output: lines.slice(end).join('\n') };
+}
+
+function evidenceSlices(card) {
+  const key = card.evidence;
+  const entry = commands[key];
+  if (entry.scene) return connectionSlices(card, entry);
+  const [label, intent] = operations[key];
+  const main = { id: card.id, title: card.title, label, intent, command: entry.cmd, output: entry.result };
+  const slices = [main];
+  function follow(suffix, title, label, intent, transcript) {
+    slices.push({ id: card.id + suffix, title, label, intent, ...recordedCommand(transcript) });
+  }
+
+  if (key === 'counter-settings' || key === 'kitchen-settings') {
+    const where = key === 'counter-settings' ? 'shop counter' : 'kitchen';
+    follow('-state', 'The ' + where + ' starts without a job filter', 'Listener state',
+      '# Read the listener’s trust store association and identity filters.', entry.more);
+  }
+  if (key === 'two-doors') {
+    follow('-issuers', 'The bakery and the orchard sign the badges', 'CA bundle',
+      '# Print the issuers in the shared CA bundle.', entry.more);
+  }
+  if (key === 'kitchen-filter') {
+    // The kitchen settings repeat the modify response. Keep that readback
+    // with the change; the counter has its own policy and its own capture.
+    const [kitchen, counter] = entry.more.split('\n\n# shopcounter.bakery\n');
+    main.staticRows = [{ label: 'Kitchen listener state', text: kitchen }];
+    follow('-counter-state', 'The shop counter still accepts both issuers', 'Listener state',
+      '# Check the shop counter for identity filters after the kitchen change.', counter);
+  }
+  if (key === 'sign-crl') {
+    follow('-signature', 'The bakery verifies its signed revocation list', 'CRL signature',
+      '# Verify the CRL signature with the bakery CA certificate.', entry.more);
+  }
+  if (key === 'recall') main.staticRows = [{ label: entry.moreTitle, text: entry.more }];
+  return slices;
+}
+
+function expandCards(story) {
+  return story.flatMap(card => {
+    if (!card.evidence) return [card];
+    const views = evidenceSlices(card);
+    return views.map((view, index) => ({
+      id: view.id,
+      title: view.title,
+      evidence: card.evidence,
+      view: {
+        ...view,
+        position: views.length > 1 ? (index + 1) + ' / ' + views.length : ''
+      }
+    }));
+  });
+}
+const mainPages = expandCards(cards);
+const encorePages = expandCards(appendix);
+const pages = [...mainPages, ...encorePages];
+</script>
+<script>
+const el = id => document.getElementById(id);
+const titleSheet = el('title-sheet');
+const assets = {
+  feastMorning:'../art/crow-at-six.jpg',
+  cover:'../art/village-matinee-shop.jpg', counterFront:'../art/shopcounter-front.jpg', kitchenFront:'../art/kitchen-front.jpg',
+  bakerPip:'../art/baker-pip.jpg',
+  bakerFern:'../art/baker-fern.jpg',
+  wrapperRibbon:'../art/wrapper-ribbon.jpg',
+  orchardHare:'../art/orchard-hare.jpg',
+  watchingCrow:'../art/watching-crow.jpg',
+  pipAtReader:'../art/pip-at-reader.jpg',
+  brassReader:'../art/brass-reader.jpg',
+  counterString:'../art/counter-string.jpg',
+  ribbonInside:'../art/ribbon-inside.jpg',
+  ribbonRefused:'../art/ribbon-refused.jpg',
+  appleDelivery:'../art/apple-delivery.jpg',
+  ciderStallEvening:'../art/cider-stall-evening.jpg',
+  crowFindsApple:'../art/crow-finds-apple.jpg',
+  recalledAppleLedger:'../art/recalled-apple-ledger.jpg',
+  crowAtReader:'../art/crow-at-reader.jpg',
+  fernEnters:'../art/fern-enters.jpg',
+  villageFeast:'../art/village-feast.jpg',
+  cast:'../art/fair-at-work.jpg', details:'../art/badge-details.jpg'
+};
+el('picture').style.setProperty('--street-painting','url("' + assets.cover + '")');
+// Positions frame the speaker’s face on the existing picture plates.
+const portraits = {
+  'Village Clerk': ['cover', '918.37%', '24.69% 72.54%'],
+  'Ribbon': ['cast', '439.02%', '15.11% 40.82%'],
+  'Pie Pincher': ['cast', '433.73%', '16.24% 85.62%']
+};
+function showSpeaker(name) {
+  const label = el('speaker');
+  const [sheet, size, position] = portraits[name];
+  label.textContent = name;
+  label.style.setProperty('--portrait-image', 'url("' + assets[sheet] + '")');
+  label.style.setProperty('--portrait-size', size);
+  label.style.setProperty('--portrait-position', position);
+}
+
+function showArt(card,art){
+  const [sheet,cell,rows=3,cols=2]=card.art;
+  const illustration = sheet === 'title' ? titleSheet : art;
+  if (el('plate').firstElementChild !== illustration) el('plate').replaceChildren(illustration);
+  art.alt=card.alt;
+  art.style.width=cols*100+'%';art.style.height=rows*100+'%';
+  art.style.left=-(cell%cols)*100+'%';art.style.top=-Math.floor(cell/cols)*100+'%';
+  const picture=el('picture');
+  picture.classList.toggle('wide',Boolean(card.wide));
+  picture.classList.toggle('kitchen-front',card.id==='kitchen');
+  picture.classList.toggle('bakery-street',sheet==='cover' || sheet==='feastMorning');
+  picture.classList.toggle('feast-morning',sheet==='feastMorning');
+  picture.classList.toggle('kitchen-at-six',card.id==='dawn');
+  picture.classList.toggle('detail',sheet==='details');
+  el('picture').setAttribute('aria-label',card.title);
+  const chapterTitle=el('chapter-title');
+  chapterTitle.textContent=card.chapterTitle ? card.title : '';
+  chapterTitle.hidden=!card.chapterTitle;
+  el('caption').textContent=card.caption || '';
+  el('caption').hidden=!card.caption;
+}
+const terminalElement = id => document.getElementById(id);
+const terminalMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let terminalView, terminalTimer, terminalPhase, commandOffset, outputOffset;
+
+function setTerminalPhase(phase) {
+  terminalPhase = phase;
+  terminalElement('terminal-play').textContent = { playing: 'Pause', paused: 'Resume', done: 'Replay' }[phase];
+  terminalElement('terminal-all').disabled = phase === 'done';
+  const typing = phase === 'playing' && commandOffset < terminalView.command.length;
+  terminalElement('terminal-command').classList.toggle('typing', typing);
+}
+
+function stopTerminal() {
+  clearTimeout(terminalTimer);
+  terminalView = null;
+  document.body.classList.remove('terminal-page');
+}
+
+function finishTerminal() {
+  clearTimeout(terminalTimer);
+  const { command, output, highlight } = terminalView;
+  commandOffset = command.length;
+  outputOffset = output.length;
+  terminalElement('terminal-command').textContent = command;
+  const result = terminalElement('terminal-text');
+  result.textContent = output;
+  const index = highlight ? output.indexOf(highlight) : -1;
+  if (index >= 0) {
+    const mark = document.createElement('mark');
+    mark.textContent = highlight;
+    result.replaceChildren(output.slice(0, index), mark, output.slice(index + highlight.length));
+  }
+  setTerminalPhase('done');
+}
+
+function tickTerminal() {
+  const { command, output } = terminalView;
+  const scrollback = terminalElement('terminal-scrollback');
+  const follow = scrollback.scrollHeight - scrollback.scrollTop - scrollback.clientHeight < 24;
+  if (commandOffset < command.length) {
+    const chunk = command.slice(commandOffset, commandOffset + 4);
+    commandOffset += chunk.length;
+    terminalElement('terminal-command').textContent = command.slice(0, commandOffset);
+    const finishedTyping = commandOffset === command.length;
+    terminalElement('terminal-command').classList.toggle('typing', !finishedTyping);
+    const delay = finishedTyping ? 700 : (chunk.includes('\n') ? 240 : 40);
+    terminalTimer = setTimeout(tickTerminal, delay);
+  } else if (outputOffset < output.length) {
+    const rest = output.slice(outputOffset);
+    // A single NLB record unfolds field by field. Command output arrives in lines.
+    const chunk = command || output.includes('\n') ? rest.match(/^[^\n]*\n?/)[0] : rest.match(/^\S+\s*|^\s+/)[0];
+    outputOffset += chunk.length;
+    if (outputOffset === output.length) finishTerminal();
+    else {
+      terminalElement('terminal-text').textContent = output.slice(0, outputOffset);
+      terminalTimer = setTimeout(tickTerminal, command || output.includes('\n') ? 250 : 95);
+    }
+  } else {
+    finishTerminal();
+  }
+  if (follow) scrollback.scrollTop = scrollback.scrollHeight;
+}
+
+function startTerminal() {
+  clearTimeout(terminalTimer);
+  commandOffset = outputOffset = 0;
+  terminalElement('terminal-command').textContent = '';
+  terminalElement('terminal-text').textContent = '';
+  terminalElement('terminal-scrollback').scrollTop = 0;
+  setTerminalPhase(document.hidden ? 'paused' : 'playing');
+  if (terminalPhase === 'playing') terminalTimer = setTimeout(tickTerminal, 440);
+}
+
+function toggleTerminalPlayback() {
+  if (!terminalView) return;
+  if (terminalPhase === 'done') {
+    startTerminal();
+  } else if (terminalPhase === 'paused') {
+    setTerminalPhase('playing');
+    tickTerminal();
+  } else {
+    clearTimeout(terminalTimer);
+    setTerminalPhase('paused');
+  }
+}
+
+function showTerminal(view, staticMode) {
+  clearTimeout(terminalTimer);
+  terminalView = view;
+  const bench = terminalElement('bench');
+  document.body.classList.add('terminal-page');
+  bench.hidden = false;
+  bench.classList.toggle('static-version', staticMode);
+  terminalElement('terminal-label').textContent = [view.position, view.label].filter(Boolean).join('　');
+  terminalElement('bench-title').textContent = view.title;
+  terminalElement('terminal-intent').textContent = view.intent;
+  terminalElement('terminal-intent').hidden = !view.intent;
+  terminalElement('terminal-input').hidden = !view.command;
+  terminalElement('terminal-static').textContent = staticMode ? 'Back to replay' : 'Static version';
+  bench.querySelector('.terminal-transport').hidden = staticMode;
+  const details = terminalElement('terminal-details');
+  details.replaceChildren();
+  if (staticMode) {
+    const rows = [...(view.staticRows || [])];
+    if (view.note) rows.push({ label: 'Run note', text: view.note });
+    for (const row of rows) {
+      const section = document.createElement('section');
+      const heading = document.createElement('h2');
+      const pre = document.createElement('pre');
+      heading.textContent = row.label;
+      pre.textContent = row.text;
+      section.append(heading, pre);
+      details.append(section);
+    }
+  }
+  details.hidden = !details.childElementCount;
+  terminalElement('terminal-scrollback').scrollTop = 0;
+  terminalElement('bench-title').focus({ preventScroll: true });
+  if (staticMode || terminalMotion.matches) finishTerminal();
+  else startTerminal();
+}
+
+function attachTerminalControls() {
+  const bench = terminalElement('bench');
+  const fullscreen = terminalElement('terminal-fullscreen');
+  terminalElement('terminal-play').onclick = toggleTerminalPlayback;
+  terminalElement('terminal-all').onclick = finishTerminal;
+  terminalElement('terminal-static').onclick = toggleStaticVersion;
+  fullscreen.hidden = !bench.requestFullscreen || !document.fullscreenEnabled;
+  fullscreen.onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await bench.requestFullscreen();
+    } catch { fullscreen.hidden = true; }
+  };
+  document.addEventListener('fullscreenchange', () => {
+    fullscreen.textContent = document.fullscreenElement === bench ? 'Exit full screen' : 'Full screen';
+  });
+  document.addEventListener('keydown', event => {
+    if (!terminalView || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === 'Space' && !bench.classList.contains('static-version') &&
+        !event.target.closest('button, a, input, textarea, select, [contenteditable]')) {
+      event.preventDefault();
+      if (!event.repeat) toggleTerminalPlayback();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && terminalView && terminalPhase === 'playing') toggleTerminalPlayback();
+  });
+  terminalMotion.addEventListener('change', () => {
+    if (terminalView && terminalMotion.matches) finishTerminal();
+  });
+}
+
+let requestedPage = 0;
+let staticMode = false;
+
+function go(index, useStatic = staticMode) {
+  const card = pages[index];
+  if (!card) return;
+  requestedPage = index;
+  location.hash = card.id + (useStatic && card.view ? '-static' : '');
+}
+
+function toggleStaticVersion() {
+  go(requestedPage, !staticMode);
+}
+
+function turnForward() {
+  if (requestedPage === mainPages.length - 1) return;
+  const next = requestedPage === pages.length - 1 ? mainPages.length - 1 : requestedPage + 1;
+  go(next);
+}
+
+async function showPage(index, useStatic) {
+  const card = pages[index];
+  requestedPage = index;
+  staticMode = useStatic;
+  stopTerminal();
+  if (!card.view && document.fullscreenElement === el('bench')) {
+    document.exitFullscreen().catch(() => {});
+  }
+
+  const opening = card.id === 'proof-of-crust';
+  let art = opening ? titleSheet.querySelector('img') : el('art');
+  if (card.art && !opening && (titleSheet.contains(art) || art.getAttribute('src') !== assets[card.art[0]] || (art.complete && !art.naturalWidth))) {
+    art = new Image();
+    art.id = 'art';
+    art.alt = card.alt;
+    art.src = assets[card.art[0]];
+    try { await art.decode(); } catch { /* The description remains available when loading fails. */ }
+    if (requestedPage !== index) return;
+  }
+
+  const encore = index >= mainPages.length;
+  const feast = card.id === 'feast';
+  const finalPage = index === pages.length - 1;
+  document.body.classList.toggle('title-page', opening);
+  el('picture').hidden = !card.art;
+  el('caption').hidden = true;
+  el('cue').hidden = !card.line;
+  el('bench').hidden = !card.view;
+  el('count').textContent = encore
+    ? 'After the feast  ' + (index - mainPages.length + 1) + ' / ' + encorePages.length
+    : (index + 1) + ' / ' + mainPages.length;
+  el('prev').disabled = el('terminal-prev').disabled = index === 0;
+  el('next').disabled = el('terminal-next').disabled = feast;
+  el('encore').hidden = !feast;
+  const nextTitle = pages[index + 1]?.id === card.id + '-log' ? 'Access log →' : 'Next →';
+  el('next').textContent = el('terminal-next').textContent =
+    opening ? 'Begin →' : feast ? 'The end' : finalPage ? 'Return to the feast' : nextTitle;
+  if (card.art) showArt(card, art);
+  if (card.line) {
+    showSpeaker(card.speaker);
+    el('line').textContent = card.line;
+  }
+  if (card.view) showTerminal(card.view, staticMode);
+  document.title = card.id === 'proof-of-crust' ? card.title : card.title + ' — Proof of Crust';
+  window.scrollTo(0, 0);
+}
+
+function readHash() {
+  const hash = location.hash.slice(1);
+  const id = hash.replace(/-static$/, '');
+  const index = pages.findIndex(card => card.id === id);
+  showPage(Math.max(index, 0), index >= 0 && Boolean(pages[index].view) && hash !== id);
+}
+
+el('prev').onclick = el('terminal-prev').onclick = () => go(requestedPage - 1);
+el('next').onclick = el('terminal-next').onclick = turnForward;
+el('encore').onclick = () => go(mainPages.length);
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    go(requestedPage - 1);
+  }
+  if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    turnForward();
+  }
+});
+attachTerminalControls();
+window.addEventListener('hashchange', readHash);
+readHash();
+</script>
+</body></html>

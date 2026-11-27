@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+mkdir -p "${PIEPASS_STATE:-.lab}"
+cd "${PIEPASS_STATE:-.lab}"
+
+new_key=(-newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -sha384 -noenc)
+story_door_ca=proof-of-crust/doors/ca.pem
+expose_story_door_ca() {
+  # Expose only the public certificate, including for fixtures issued under the earlier CA name.
+  mkdir -p "${story_door_ca%/*}"
+  if [[ ! -e "$story_door_ca" ]]; then
+    ln server/ca.pem "$story_door_ca" || [[ -f "$story_door_ca" ]]
+  fi
+  cmp server/ca.pem "$story_door_ca"
+}
+
+crl_extensions() {
+  printf '\n[crl_ext]\nauthorityKeyIdentifier = keyid:always\n'
+}
+
+generate_crl() {
+  local ca=$1 file=$2
+  if grep -q '^crl_extensions[[:space:]]*=' "$ca/ca.cnf"; then
+    openssl ca -batch -config "$ca/ca.cnf" -gencrl -out "$file"
+  else
+    # Earlier run configurations lack the CRL profile. Use their original issuer and database.
+    openssl ca -batch -config <(cat "$ca/ca.cnf"; crl_extensions) -crlexts crl_ext -gencrl -out "$file"
+  fi
+}
+
+make_ca() {
+  local ca=$1 subject=${2:-Fair $1 CA}
+  mkdir -p "$ca/issued"
+  : > "$ca/index"
+  echo 'unique_subject = no' > "$ca/index.attr"
+  echo 1000 > "$ca/serial"
+  echo 01 > "$ca/crlnumber"
+  cat > "$ca/ca.cnf" <<CONF
+[ca]
+default_ca = issuer
+[issuer]
+dir = $ca
+certificate = \$dir/ca.pem
+private_key = \$dir/ca.key
+database = \$dir/index
+serial = \$dir/serial
+crlnumber = \$dir/crlnumber
+crl_extensions = crl_ext
+new_certs_dir = \$dir/issued
+default_days = 7
+default_crl_days = 7
+default_md = sha384
+policy = roster
+unique_subject = no
+[roster]
+commonName = supplied
+CONF
+  crl_extensions >> "$ca/ca.cnf"
+  openssl req -x509 "${new_key[@]}" -days 14 \
+    -subj "/CN=$subject" -keyout "$ca/ca.key" -out "$ca/ca.pem" \
+    -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
+    -addext 'subjectKeyIdentifier=hash' \
+    -addext 'keyUsage=critical,keyCertSign,cRLSign'
+}
+issue() {
+  local ca=$1 name=$2 cn=$3 purpose=$4 san=$5
+  openssl req -new "${new_key[@]}" -subj "/CN=$cn" \
+    -keyout "$name.key" -out "$name.csr"
+  cat > "$name.ext" <<EXT
+[leaf]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = $purpose
+subjectAltName = $san
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+EXT
+  openssl ca -batch -notext -config "$ca/ca.cnf" -extfile "$name.ext" \
+    -extensions leaf -in "$name.csr" -out "$name.pem"
+}
+case "${1:-}" in
+  init|init-story)
+    if [[ -e pki ]]; then echo 'A PKI already exists in .lab/pki.' >&2; exit 1; fi
+    build=$(mktemp -d "$PWD/pki-build.XXXXXXXX")
+    trap 'rm -rf -- "$build"' EXIT
+    cd "$build"
+    if [[ $1 == init-story ]]; then
+      make_ca bakery 'Proof of Crust CA'
+      make_ca server 'Proof of Crust Door CA'
+      expose_story_door_ca
+      second_door=shopcounter
+      cart_cn=apple-cart
+    else
+      make_ca bakery
+      make_ca server
+      second_door=hatch
+      cart_cn=pip-oven
+    fi
+    make_ca orchard
+    for door in kitchen "$second_door"; do
+      issue server "$door" "$door.bakery" serverAuth "DNS:$door.bakery"
+    done
+    issue bakery apple pip-oven clientAuth URI:spiffe://bakery/oven/pip
+    issue bakery spruce fern-oven clientAuth URI:spiffe://bakery/oven/fern
+    issue bakery ribbon gift-wrap clientAuth URI:spiffe://bakery/gifts
+    issue orchard cart "$cart_cn" clientAuth URI:spiffe://orchard/fair/apple-cart
+    if [[ $1 == init-story ]]; then
+      cat bakery/ca.pem orchard/ca.pem > shared.pem
+      # OpenSSL checks every leaf issuer when VERIFY_CRL_CHECK_LEAF is on.
+      generate_crl orchard orchard.crl.pem
+    else
+      issue orchard till orchard-till clientAuth URI:spiffe://orchard/shop/till
+    fi
+    cd ..
+    mv "$build" pki
+    trap - EXIT
+    ;;
+  check|check-story)
+    cd pki
+    if [[ $1 == check-story ]]; then
+      second_door=shopcounter
+      door_ca=$story_door_ca
+      expose_story_door_ca
+      cmp shared.pem <(cat bakery/ca.pem orchard/ca.pem)
+      openssl verify -purpose sslclient -CAfile shared.pem cart.pem apple.pem
+    else
+      second_door=hatch
+      door_ca=server/ca.pem
+      openssl verify -purpose sslclient -CAfile orchard/ca.pem till.pem
+    fi
+    for door in kitchen "$second_door"; do
+      openssl verify -CAfile "$door_ca" -purpose sslserver -verify_hostname "$door.bakery" "$door.pem"
+    done
+    openssl verify -purpose sslclient -CAfile bakery/ca.pem apple.pem spruce.pem ribbon.pem
+    openssl verify -purpose sslclient -CAfile orchard/ca.pem cart.pem
+    ;;
+  cookie)
+    cd pki
+    if [[ ! -d cookie-guest ]]; then
+      build=$(mktemp -d "$PWD/cookie-guest.XXXXXXXX")
+      trap 'rm -rf -- "$build"' EXIT
+      cd "$build"
+      make_ca cookies 'Cookie Factory CA'
+      issue cookies turtle cookie-courier clientAuth URI:spiffe://cookies/fair/turtle
+      cd ..
+      mv "$build" cookie-guest
+      trap - EXIT
+    fi
+    openssl verify -purpose sslclient -CAfile cookie-guest/cookies/ca.pem cookie-guest/turtle.pem
+    ;;
+  revoke)
+    cd pki
+    if ! awk -F '\t' '$1=="R" && $4==serial {found=1} END {exit !found}' \
+        serial="$(openssl x509 -in apple.pem -serial -noout | cut -d= -f2)" bakery/index; then
+      openssl ca -batch -config bakery/ca.cnf -revoke apple.pem -crl_reason keyCompromise
+    fi
+    generate_crl bakery bakery.crl.pem.tmp
+    openssl crl -in bakery.crl.pem.tmp -noout -verify -CAfile bakery/ca.pem
+    mv bakery.crl.pem.tmp bakery.crl.pem
+    openssl crl -in bakery.crl.pem -noout -text | awk '/Issuer:|Serial Number:|Key Compromise/'
+    ;;
+  *) echo 'Usage: scripts/pki init|check|init-story|check-story|cookie|revoke' >&2; exit 2 ;;
+esac

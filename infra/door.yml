@@ -1,0 +1,39 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: One verified door, its sole issuing CA and its own receipt.
+Parameters:
+  FairRun: {Type: String}
+  LabExpiry: {Type: String}
+  Door: {Type: String, AllowedValues: [kitchen, hatch]}
+  Vpc: {Type: AWS::EC2::VPC::Id}
+  Target: {Type: AWS::EC2::Instance::Id}
+  Bucket: {Type: String}
+Conditions:
+  Orchard: !Equals [!Ref Door, hatch]
+Resources:
+  Store:
+    Type: AWS::ElasticLoadBalancingV2::TrustStore
+    Properties:
+      Tags:
+        - {Key: lab, Value: nlb-mtls}
+        - {Key: FairRun, Value: !Ref FairRun}
+        - {Key: lab-expires-at, Value: !Ref LabExpiry}
+      Name: !Ref AWS::StackName
+      CaCertificatesBundleS3Bucket: !Ref Bucket
+      CaCertificatesBundleS3Key: !If [Orchard, orchard.pem, bakery.pem]
+  Receipts:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Tags:
+        - {Key: lab, Value: nlb-mtls}
+        - {Key: FairRun, Value: !Ref FairRun}
+        - {Key: lab-expires-at, Value: !Ref LabExpiry}
+      Name: !Ref AWS::StackName
+      VpcId: !Ref Vpc
+      Protocol: TCP
+      Port: !If [Orchard, 8082, 8081]
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: /healthz
+      Targets: [{Id: !Ref Target}]
+Outputs:
+  Store: {Value: !Ref Store}
+  Group: {Value: !Ref Receipts}

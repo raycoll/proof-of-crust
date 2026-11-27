@@ -1,0 +1,7 @@
+# Read one output from a run-owned CloudFormation stack.
+output() {
+  local value
+  value=$(aws cloudformation describe-stacks --stack-name "$1" --output text \
+    --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue | [0]") || return
+  printf '%s\n' "$value"
+}

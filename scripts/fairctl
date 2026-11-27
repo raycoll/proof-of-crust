@@ -1,0 +1,769 @@
+#!/usr/bin/env python3
+"""Run, find, verify or recover one AWS pie fair from the checkout root."""
+import argparse
+from datetime import datetime, timedelta, timezone
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+
+RUN_ID = re.compile(r"pie-[0-9a-f]{10}")
+STATE = Path(".lab/aws")
+OWNER = "nlb-mtls"
+# ACM defaults to RSA_2048 when keyTypes is absent. Include both lab profiles.
+ACM_KEY_TYPES = "keyTypes=RSA_2048,EC_secp384r1"
+
+
+def aws(*args, missing=None):
+    proc = subprocess.run(
+        ["aws", *args, "--output", "json", "--cli-connect-timeout", "5",
+         "--cli-read-timeout", "15"], capture_output=True, text=True, timeout=900 if len(args) > 1 and args[1] == "wait" else 90,
+    )
+    if proc.returncode:
+        if missing and re.search(missing, proc.stderr):
+            return None
+        raise RuntimeError(" ".join(args[:2]) + " failed: " + proc.stderr.strip())
+    return json.loads(proc.stdout) if proc.stdout else None
+
+
+def tags(items):
+    return {t["Key"]: t["Value"] for t in items}
+
+
+def assert_owned(items, run):
+    values = tags(items)
+    if values.get("lab") != OWNER or values.get("FairRun") != run:
+        raise RuntimeError("Resource ownership does not match the selected run.")
+    return values["lab-expires-at"]
+
+
+def tagged_resources(run=None):
+    filters = [f"Key=lab,Values={OWNER}"]
+    if run:
+        filters.append(f"Key=FairRun,Values={run}")
+    result = aws("resourcegroupstaggingapi", "get-resources", "--tag-filters", *filters)
+    return result["ResourceTagMappingList"]
+
+
+def stacks(run):
+    for suffix in ("", "-kitchen", "-hatch", "-story"):
+        name = run + suffix
+        result = aws("cloudformation", "describe-stacks", "--stack-name", name,
+                     missing=r"\(ValidationError\).*does not exist")
+        if result:
+            stack = result["Stacks"][0]
+            assert_owned(stack.get("Tags", []), run)
+            yield stack
+
+
+def certificates(run):
+    # ACM is checked separately because an import can complete without a local record.
+    result = aws("acm", "list-certificates", "--includes", ACM_KEY_TYPES,
+                 "--certificate-statuses", "PENDING_VALIDATION",
+                 "ISSUED", "INACTIVE", "EXPIRED", "VALIDATION_TIMED_OUT", "REVOKED", "FAILED")
+    for cert in result["CertificateSummaryList"]:
+        if cert["DomainName"] not in ("kitchen.bakery", "hatch.bakery", "shopcounter.bakery"):
+            continue
+        arn = cert["CertificateArn"]
+        result = aws("acm", "list-tags-for-certificate", "--certificate-arn", arn,
+                     missing=r"\(ResourceNotFoundException\)")
+        if result and tags(result["Tags"]).get("FairRun") == run:
+            assert_owned(result["Tags"], run)
+            yield cert
+
+
+def ec2_resources(run=None):
+    # Read EC2 directly because its tag index can lag a detached boot volume.
+    filters = [f"Name=tag:lab,Values={OWNER}"]
+    if run:
+        filters.append(f"Name=tag:FairRun,Values={run}")
+    instances = aws("ec2", "describe-instances", "--filters", *filters,
+                    "Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped")
+    for reservation in instances["Reservations"]:
+        for instance in reservation["Instances"]:
+            yield "AWS::EC2::Instance", instance["InstanceId"], instance
+    volumes = aws("ec2", "describe-volumes", "--filters", *filters)
+    for volume in volumes["Volumes"]:
+        yield "AWS::EC2::Volume", volume["VolumeId"], volume
+
+
+def discover_stacks():
+    result = aws("cloudformation", "list-stacks")
+    for summary in result["StackSummaries"]:
+        name = summary["StackName"]
+        run = name.removesuffix("-kitchen").removesuffix("-hatch").removesuffix("-story")
+        if RUN_ID.fullmatch(run) and summary["StackStatus"] != "DELETE_COMPLETE":
+            stack = aws("cloudformation", "describe-stacks", "--stack-name", name,
+                        missing=r"\(ValidationError\).*does not exist")
+            if stack:
+                values = tags(stack["Stacks"][0].get("Tags", []))
+                if values.get("lab") == OWNER:
+                    yield run, assert_owned(stack["Stacks"][0]["Tags"], run)
+
+
+def stale_diagnostic_flow_log(entry):
+    # A one-run capture can outlive deletion in the tagging index. Check its
+    # actual flow-log ID, which is scoped to the pinned account and region.
+    if tags(entry["Tags"]).get("Purpose") != "one-run-flow-diagnostic":
+        return False
+    arn = entry.get("ResourceARN", "")
+    prefix = (f'arn:aws:ec2:{os.environ["AWS_REGION"]}:'
+              f'{os.environ["PIEPASS_PIN_ACCOUNT"]}:vpc-flow-log/')
+    match = re.fullmatch(re.escape(prefix) + r"(fl-[0-9a-f]+)", arn)
+    return bool(match) and not aws("ec2", "describe-flow-logs", "--flow-log-ids",
+                                  match[1]).get("FlowLogs", [])
+
+
+def discover():
+    runs = {}
+    for run, expiry in discover_stacks():
+        runs.setdefault(run, set()).add(expiry)
+    for _, _, item in ec2_resources():
+        values = tags(item["Tags"])
+        run = values.get("FairRun", "")
+        if RUN_ID.fullmatch(run):
+            runs.setdefault(run, set()).add(assert_owned(item["Tags"], run))
+    indexed = {}
+    for entry in tagged_resources():
+        if stale_diagnostic_flow_log(entry):
+            continue
+        values = tags(entry["Tags"])
+        run = values.get("FairRun", "")
+        if RUN_ID.fullmatch(run):
+            indexed.setdefault(run, set()).add(assert_owned(entry["Tags"], run))
+    for run, deadlines in indexed.items():
+        # Stack and EC2 hits are native evidence. An index-only hit may remain
+        # after deletion, so check it before calling the run active or expired.
+        if run in runs or remaining_resources(run):
+            runs.setdefault(run, set()).update(deadlines)
+    for run, deadlines in sorted(runs.items()):
+        for expiry in sorted(deadlines):
+            expired = datetime.fromisoformat(expiry.replace("Z", "+00:00")) <= datetime.now(timezone.utc)
+            print(f"{run}  {expiry}  {'expired' if expired else 'active lease'}")
+    if not runs:
+        print("No tagged Pie runs discovered.")
+
+
+# Read resources through their service APIs even after CloudFormation and the
+# tag index stop displaying them. A denied read is a failed verification.
+NATIVE = {
+    "AWS::ElasticLoadBalancingV2::LoadBalancer": (
+        "elbv2", "describe-load-balancers", "--load-balancer-arns", "LoadBalancers", "LoadBalancerNotFound"),
+    "AWS::ElasticLoadBalancingV2::Listener": (
+        "elbv2", "describe-listeners", "--listener-arns", "Listeners", "ListenerNotFound"),
+    "AWS::ElasticLoadBalancingV2::TrustStore": (
+        "elbv2", "describe-trust-stores", "--trust-store-arns", "TrustStores", "TrustStoreNotFound"),
+    "AWS::ElasticLoadBalancingV2::TargetGroup": (
+        "elbv2", "describe-target-groups", "--target-group-arns", "TargetGroups", "TargetGroupNotFound"),
+    "AWS::EC2::Volume": ("ec2", "describe-volumes", "--volume-ids", "Volumes", "InvalidVolume.NotFound"),
+    "AWS::EC2::Instance": ("ec2", "describe-instances", "--instance-ids", "Reservations", "InvalidInstanceID.NotFound"),
+    "AWS::S3::Bucket": ("s3api", "list-objects-v2", "--bucket", None, "NoSuchBucket"),
+}
+
+
+def native(kind, physical):
+    service, op, flag, key, missing = NATIVE[kind]
+    extra = ("--max-keys", "1", "--no-paginate", *bucket_owner()) if service == "s3api" else ()
+    result = aws(service, op, flag, physical, *extra, missing=rf"\({re.escape(missing)}\)")
+    return result.get(key, []) if result is not None and key else result
+
+
+def elb_tags(physical):
+    result = aws("elbv2", "describe-tags", "--resource-arns", physical)
+    return result["TagDescriptions"][0]["Tags"]
+
+
+def named_elb_resources(run):
+    # Names survive a missing local manifest and are indexed by the service
+    # even when the cross-service tag index is unavailable or catching up.
+    for kind, names, arn_key in (
+        ("LoadBalancer", [run, run + "-counter"], "LoadBalancerArn"),
+        ("TrustStore", [run + "-kitchen", run + "-hatch", run + "-shared"], "TrustStoreArn"),
+        ("TargetGroup", [run + "-kitchen", run + "-hatch", run + "-counter"], "TargetGroupArn"),
+    ):
+        resource_kind = "AWS::ElasticLoadBalancingV2::" + kind
+        _, op, _, key, missing = NATIVE[resource_kind]
+        for name in names:
+            result = aws("elbv2", op, "--names", name, missing=rf"\({missing}\)")
+            for item in (result or {}).get(key, []):
+                physical = item[arn_key]
+                # A naming collision is an error rather than proof of ownership.
+                assert_owned(elb_tags(physical), run)
+                yield resource_kind, physical
+
+
+def remove_stackless_elb(run):
+    if list(stacks(run)):
+        return
+    resources = list(named_elb_resources(run))
+    detach_load_balancers(resources, run)
+    for kind, physical in resources:
+        if kind.endswith("::TrustStore"):
+            assert_owned(elb_tags(physical), run)
+            remove_revocations(physical)
+            aws("elbv2", "delete-trust-store", "--trust-store-arn", physical)
+        elif kind.endswith("::TargetGroup"):
+            assert_owned(elb_tags(physical), run)
+            aws("elbv2", "delete-target-group", "--target-group-arn", physical)
+
+
+def remove_revocations(store):
+    result = aws("elbv2", "describe-trust-store-revocations", "--trust-store-arn", store)
+    ids = [str(item["RevocationId"]) for item in result.get("TrustStoreRevocations", [])]
+    if ids:
+        aws("elbv2", "remove-trust-store-revocations", "--trust-store-arn", store,
+            "--revocation-ids", *ids)
+
+
+def detach_load_balancers(resources, run):
+    listeners = []
+    for kind, physical in resources:
+        if kind.endswith("::LoadBalancer"):
+            result = aws("elbv2", "describe-listeners", "--load-balancer-arn", physical,
+                         missing=r"\(LoadBalancerNotFound\)")
+            for listener in (result or {}).get("Listeners", []):
+                assert_owned(elb_tags(listener["ListenerArn"]), run)
+                listeners.append(listener)
+    for listener in listeners:
+        arn = listener["ListenerArn"]
+        assert_owned(elb_tags(arn), run)
+        if listener.get("MutualAuthentication", {}).get("Mode") == "verify":
+            aws("elbv2", "modify-listener", "--listener-arn", arn,
+                "--mutual-authentication", "Mode=off")
+        aws("elbv2", "delete-listener", "--listener-arn", arn)
+    for kind, physical in resources:
+        assert_owned(elb_tags(physical), run)
+        if kind.endswith("::LoadBalancer"):
+            aws("elbv2", "delete-load-balancer", "--load-balancer-arn", physical)
+            aws("elbv2", "wait", "load-balancers-deleted", "--load-balancer-arns", physical)
+
+
+def physical_resources(found):
+    resources = set()
+    for stack in found:
+        result = aws("cloudformation", "list-stack-resources", "--stack-name", stack["StackId"])
+        for entry in result["StackResourceSummaries"]:
+            kind = entry["ResourceType"]
+            physical = entry.get("PhysicalResourceId")
+            if kind in NATIVE and physical:
+                resources.add((kind, physical))
+    for kind, physical in list(resources):
+        if kind.endswith("::LoadBalancer") and native(kind, physical):
+            listeners = aws("elbv2", "describe-listeners", "--load-balancer-arn", physical,
+                            missing=r"\(LoadBalancerNotFound\)")
+            if listeners:
+                resources.update(("AWS::ElasticLoadBalancingV2::Listener", listener["ListenerArn"])
+                                 for listener in listeners["Listeners"])
+        if kind == "AWS::EC2::Instance":
+            for reservation in native(kind, physical) or []:
+                for instance in reservation["Instances"]:
+                    resources.update(("AWS::EC2::Volume", device["Ebs"]["VolumeId"])
+                                     for device in instance["BlockDeviceMappings"] if "Ebs" in device)
+    return resources
+
+
+def recorded_inventory(run):
+    return Path(".lab/inventory") / (run + ".json")
+
+
+def read_inventory(run):
+    record = recorded_inventory(run)
+    if not record.exists():
+        return set()
+    content = json.loads(record.read_text())
+    if content["account"] != os.environ["PIEPASS_PIN_ACCOUNT"] or content["region"] != os.environ["AWS_REGION"]:
+        raise RuntimeError("Saved verification inventory differs from the selected sandbox.")
+    return {tuple(row) for row in content["resources"]}
+
+
+def save_inventory(run, resources):
+    record = recorded_inventory(run)
+    record.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    temporary = record.with_suffix(".tmp")
+    temporary.write_text(json.dumps({"account": os.environ["PIEPASS_PIN_ACCOUNT"],
+                                     "region": os.environ["AWS_REGION"], "resources": sorted(resources)}))
+    temporary.replace(record)
+
+
+def still_exists(kind, physical):
+    result = native(kind, physical)
+    if kind == "AWS::EC2::Instance":
+        return any(instance["State"]["Name"] != "terminated"
+                   for reservation in result or [] for instance in reservation["Instances"])
+    return result is not None if kind == "AWS::S3::Bucket" else bool(result)
+
+
+def bucket_owner():
+    return "--expected-bucket-owner", os.environ["PIEPASS_PIN_ACCOUNT"]
+
+
+def run_bucket(run):
+    return f'{os.environ["PIEPASS_PIN_ACCOUNT"]}-{os.environ["AWS_REGION"]}-{run}'
+
+
+def bucket_contents(bucket):
+    return aws("s3api", "list-objects-v2", "--bucket", bucket, "--max-keys", "4",
+               "--no-paginate", *bucket_owner(), missing=r"\(NoSuchBucket\)")
+
+
+def remove_stackless_bucket(run):
+    if list(stacks(run)):
+        return
+    bucket = run_bucket(run)
+    contents = bucket_contents(bucket)
+    if contents is None:
+        return
+    labels = aws("s3api", "get-bucket-tagging", "--bucket", bucket, *bucket_owner())
+    assert_owned(labels["TagSet"], run)
+    stack_name = tags(labels["TagSet"]).get("aws:cloudformation:stack-name")
+    if stack_name and stack_name != run:
+        raise RuntimeError("CA bundle bucket belongs to another stack.")
+    versioning = aws("s3api", "get-bucket-versioning", "--bucket", bucket, *bucket_owner())
+    keys = {obj["Key"] for obj in contents.get("Contents", [])}
+    if (versioning or {}).get("Status") or contents.get("IsTruncated") or not keys <= {
+        "bakery.pem", "orchard.pem", "bakery.crl.pem", "shared.pem",
+    }:
+        raise RuntimeError("CA bundle bucket contains unexpected data. Inspect it before removal.")
+    for key in sorted(keys):
+        aws("s3api", "delete-object", "--bucket", bucket, "--key", key, *bucket_owner())
+    aws("s3api", "delete-bucket", "--bucket", bucket, *bucket_owner(), missing=r"\(NoSuchBucket\)")
+
+
+def remaining_resources(run):
+    remaining = [("stack", s["StackId"]) for s in stacks(run)]
+    remaining.extend(("ACM certificate", c["CertificateArn"]) for c in certificates(run))
+    indexed = list(tagged_resources(run))
+    remaining.extend(named_elb_resources(run))
+    bucket = run_bucket(run)
+    if bucket_contents(bucket) is not None:
+        remaining.append(("AWS::S3::Bucket", bucket))
+    for kind, physical, item in ec2_resources(run):
+        assert_owned(item["Tags"], run)
+        remaining.append((kind, physical))
+    absent = set()
+    for kind, physical in sorted(read_inventory(run)):
+        if still_exists(kind, physical):
+            remaining.append((kind, physical))
+        elif kind in {"AWS::EC2::Instance", "AWS::EC2::Volume"}:
+            resource = "instance" if kind.endswith("::Instance") else "volume"
+            absent.add(f'arn:aws:ec2:{os.environ["AWS_REGION"]}:'
+                       f'{os.environ["PIEPASS_PIN_ACCOUNT"]}:{resource}/{physical}')
+        elif kind == "AWS::S3::Bucket":
+            absent.add("arn:aws:s3:::" + physical)
+        else:
+            absent.add(physical)
+    for item in indexed:
+        if stale_diagnostic_flow_log(item):
+            continue
+        assert_owned(item["Tags"], run)
+        arn = item["ResourceARN"]
+        if arn in absent:
+            continue
+        ec2_prefix = f'arn:aws:ec2:{os.environ["AWS_REGION"]}:{os.environ["PIEPASS_PIN_ACCOUNT"]}:'
+        match = re.fullmatch(re.escape(ec2_prefix) + r"(instance|volume)/((?:i|vol)-[0-9a-f]+)", arn)
+        if match:
+            resource, physical = match.groups()
+            kind = "AWS::EC2::Instance" if resource == "instance" else "AWS::EC2::Volume"
+            if not still_exists(kind, physical):
+                continue
+        remaining.append(("tagged resource", arn))
+    return sorted(set(remaining))
+
+
+def verify(run):
+    remaining = remaining_resources(run)
+    if remaining:
+        for kind, arn in remaining:
+            print(f"Remaining {kind}: {arn}", file=sys.stderr)
+        return False
+    print(f"{run}: no stacks, certificates, tagged resources, or previously recorded physical resources found.")
+    return True
+
+
+def assert_ec2_owner(item, run):
+    assert_owned(item["Tags"], run)
+    stack_name = tags(item["Tags"]).get("aws:cloudformation:stack-name")
+    if stack_name and stack_name != run:
+        raise RuntimeError("EC2 resource belongs to another stack.")
+
+
+def terminate_stackless_instances(run):
+    if list(stacks(run)):
+        return
+    for kind, physical, _ in ec2_resources(run):
+        if kind != "AWS::EC2::Instance":
+            continue
+        for reservation in native(kind, physical) or []:
+            for instance in reservation["Instances"]:
+                assert_ec2_owner(instance, run)
+                if instance["State"]["Name"] not in ("shutting-down", "terminated"):
+                    aws("ec2", "terminate-instances", "--instance-ids", physical,
+                        missing=r"\(InvalidInstanceID.NotFound\)")
+
+
+def remove_detached_volumes(run):
+    # Use native tags and state on the resource itself as the deletion authority.
+    # DeleteVolume also rejects a volume that has been reattached in the meantime.
+    if list(stacks(run)):
+        return
+    for kind, physical, item in ec2_resources(run):
+        if kind != "AWS::EC2::Volume" or item["State"] != "available":
+            continue
+        volumes = native(kind, physical)
+        if not volumes:
+            continue
+        volume = volumes[0]
+        assert_ec2_owner(volume, run)
+        if volume["State"] == "available" and not volume.get("Attachments"):
+            aws("ec2", "delete-volume", "--volume-id", physical, missing=r"\(InvalidVolume.NotFound\)")
+
+
+def recover(run, region):
+    # Check all known stack names and certificates before allowing the cleanup helper to mutate.
+    deadline = time.monotonic() + 600
+    # REVIEW_IN_PROGRESS can stay indefinitely after a change set is created
+    # and before execution. It is safe to delete that empty stack.
+    while any(s["StackStatus"].endswith("_IN_PROGRESS") and s["StackStatus"] != "REVIEW_IN_PROGRESS"
+              for s in list(stacks(run))):
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"{run}: stack operation still in progress. Retry recovery.")
+        time.sleep(5)
+    imports = list(certificates(run))
+    owned_ec2 = {(kind, ident) for kind, ident, _ in ec2_resources(run)}
+    resources = read_inventory(run) | physical_resources(list(stacks(run))) | owned_ec2
+    named = list(named_elb_resources(run))
+    resources.update(named)
+    save_inventory(run, resources)
+    story = next((stack for stack in stacks(run) if stack["StackName"] == run + "-story"), None)
+    if story:
+        # The two listeners are managed through ELBv2 and share one trust store.
+        # Detach both before CloudFormation removes the store and target groups.
+        detach_load_balancers(named, run)
+        for kind, physical in named:
+            if kind.endswith("::TrustStore"):
+                assert_owned(elb_tags(physical), run)
+                deadline = time.monotonic() + 120
+                while time.monotonic() < deadline:
+                    attached = aws("elbv2", "describe-trust-store-associations", "--trust-store-arn", physical)
+                    if not attached["TrustStoreAssociations"]:
+                        break
+                    time.sleep(5)
+                remove_revocations(physical)
+        try:
+            aws("cloudformation", "delete-stack", "--stack-name", story["StackId"])
+            aws("cloudformation", "wait", "stack-delete-complete", "--stack-name", story["StackId"])
+        except (RuntimeError, subprocess.TimeoutExpired) as error:
+            # The service can retain a store association after NLB deletion.
+            # Release the base stack's instance and reconcile both stacks below.
+            print(f"Door stack deletion is pending. Continuing base cleanup: {error}", file=sys.stderr)
+    with tempfile.TemporaryDirectory(prefix="pie-recovery-") as tmp:
+        state = Path(tmp)
+        (state / "fair").write_text(run)
+        (state / "region").write_text(region)
+        for index, cert in enumerate(imports):
+            (state / f"recovered-{index}-arn").write_text(cert["CertificateArn"])
+        command = ["bash", "-c", "source scripts/counter; source scripts/close; close_fair"]
+        cleanup_env = {**os.environ, "PIEPASS_STATE": tmp, "PIEPASS_RECOVERY": "true"}
+        try:
+            subprocess.run(command, check=True, env=cleanup_env, timeout=900)
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 75:
+                raise
+            print("Retrying owned resources after the NLB associations propagate.", flush=True)
+            time.sleep(20)
+            subprocess.run(command, check=True, env=cleanup_env, timeout=900)
+    for attempt in range(4):
+        remove_stackless_elb(run)
+        terminate_stackless_instances(run)
+        remove_detached_volumes(run)
+        remove_stackless_bucket(run)
+        if verify(run):
+            return True
+        if attempt < 3:
+            time.sleep(5)
+    return False
+
+
+def child(command, deadline):
+    proc = subprocess.Popen(command, start_new_session=True)
+    try:
+        return proc.wait(timeout=max(0, deadline - time.monotonic()))
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+
+
+def preflight():
+    # Opening Bell should never create resources if the operator cannot perform
+    # the regional service reads necessary for independent reconciliation.
+    aws("acm", "list-certificates", "--includes", ACM_KEY_TYPES, "--no-paginate",
+        "--query", "length(CertificateSummaryList)")
+    for service, op, query in (
+        ("cloudformation", "list-stacks", "length(StackSummaries)"),
+        ("elbv2", "describe-load-balancers", "length(LoadBalancers)"),
+        ("elbv2", "describe-trust-stores", "length(TrustStores)"),
+        ("elbv2", "describe-target-groups", "length(TargetGroups)"),
+        ("ec2", "describe-instances", "length(Reservations)"),
+        ("ec2", "describe-volumes", "length(Volumes)"),
+    ):
+        aws(service, op, "--no-paginate", "--query", query)
+    tagged_resources()
+
+
+def delivery_policy(run):
+    account = os.environ["PIEPASS_PIN_ACCOUNT"]
+    region = os.environ["AWS_REGION"]
+    bucket = "arn:aws:s3:::" + run_bucket(run)
+    source = {"aws:SourceAccount": account}
+    arn = {"aws:SourceArn": f"arn:aws:logs:{region}:{account}:*"}
+    principal = {"Service": "delivery.logs.amazonaws.com"}
+    return {"Version": "2012-10-17", "Statement": [
+        {"Effect": "Allow", "Principal": principal, "Action": "s3:GetBucketAcl",
+         "Resource": bucket, "Condition": {"StringEquals": source, "ArnLike": arn}},
+        {"Effect": "Allow", "Principal": principal, "Action": "s3:PutObject",
+         "Resource": f"{bucket}/tls-probe/AWSLogs/{account}/*",
+         "Condition": {"StringEquals": {**source, "s3:x-amz-acl": "bucket-owner-full-control"},
+                       "ArnLike": arn}},
+    ]}
+
+
+def presentation_logs(run, enable, story=False):
+    bucket = run_bucket(run)
+    target = ["--bucket", bucket, *bucket_owner()]
+    labels = aws("s3api", "get-bucket-tagging", *target, missing=r"\(NoSuchBucket\)")
+    if not labels and not enable:
+        return
+    assert_owned(labels["TagSet"], run)
+    policy = delivery_policy(run)
+    current = aws("s3api", "get-bucket-policy", *target, missing=r"\(NoSuchBucketPolicy\)")
+    if current and json.loads(current["Policy"]) != policy:
+        raise RuntimeError("Unexpected policy on this fair's bucket")
+    arns = []
+    # During recovery either NLB may already have disappeared.
+    names = [run, run + "-counter"] if story or not enable else [run]
+    for name in names:
+        lbs = aws("elbv2", "describe-load-balancers", "--names", name, missing=r"\(LoadBalancerNotFound\)")
+        if lbs:
+            lb, = lbs["LoadBalancers"]
+            arn = lb["LoadBalancerArn"]
+            assert_owned(elb_tags(arn), run)
+            arns.append(arn)
+        elif enable:
+            raise RuntimeError("Missing presentation NLB")
+    if enable:
+        aws("s3api", "put-bucket-policy", *target, "--policy", json.dumps(policy))
+        for arn in arns:
+            aws("elbv2", "modify-load-balancer-attributes", "--load-balancer-arn", arn, "--attributes",
+                "Key=access_logs.s3.enabled,Value=true", "Key=access_logs.s3.prefix,Value=tls-probe",
+                "Key=access_logs.s3.bucket,Value=" + bucket)
+    else:
+        for arn in arns:
+            aws("elbv2", "modify-load-balancer-attributes", "--load-balancer-arn", arn, "--attributes",
+                "Key=access_logs.s3.enabled,Value=false")
+        if current:
+            aws("s3api", "delete-bucket-policy", *target)
+        prefix = f"tls-probe/AWSLogs/{os.environ['PIEPASS_PIN_ACCOUNT']}/"
+        items = aws("s3api", "list-objects-v2", *target, "--prefix", prefix)
+        for item in items.get("Contents", []):
+            aws("s3api", "delete-object", *target, "--key", item["Key"])
+
+
+def opening(args):
+    # Separate checkout is unnecessary. A process lock prevents competing managed
+    # launches, and piepass already locks each operation against other CLI writes.
+    import fcntl
+    STATE.parent.mkdir(exist_ok=True)
+    with (STATE.parent / "managed.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if (STATE / "run.json").exists() or (STATE.parent / "aws-story").exists():
+            raise RuntimeError("A saved fair already exists. Recover it before starting another.")
+        cidr = ipaddress.IPv4Network(args.visitor_cidr)
+        if cidr.prefixlen != 32:
+            raise RuntimeError("Use a single presenter IPv4 address with /32.")
+        preflight()
+        deadline = time.monotonic() + 3600
+        result = 1
+        capture_run = None
+        try:
+            result = child([args.piepass, "infra", "up", "--region", args.region,
+                            "--visitor-cidr", str(cidr)], deadline)
+            if result == 0 and getattr(args, "command", "") == "present":
+                saved = json.loads((STATE / "run.json").read_text())
+                if saved["account"] != args.account or saved["region"] != args.region or not RUN_ID.fullmatch(saved["fair"]):
+                    raise RuntimeError("Run differs from the pinned presentation sandbox")
+                capture_run = saved["fair"]
+                (STATE / "presentation-logs").touch()
+                presentation_logs(capture_run, True)
+                for scene in ("opening", "early-shift", "oven-crew", "recall", "delivery"):
+                    result = child([args.piepass, "scene", scene, "--aws", "--access-logs"], deadline)
+                    if result:
+                        break
+            elif result == 0:
+                result = child([args.piepass, "scene", "opening", "--aws"], deadline)
+        finally:
+            if (STATE / "run.json").exists():
+                saved = json.loads((STATE / "run.json").read_text())
+                if saved["account"] != args.account or saved["region"] != args.region:
+                    raise RuntimeError("Saved fair differs from the selected sandbox.")
+                run = saved["fair"]
+                if not RUN_ID.fullmatch(run):
+                    raise RuntimeError("Invalid saved fair ID.")
+                (STATE / "closing").touch()
+                try:
+                    if capture_run:
+                        presentation_logs(capture_run, False)
+                finally:
+                    if not recover(run, args.region):
+                        raise RuntimeError(f"Cleanup for {run} is incomplete. Retry recovery.")
+                closed = Path(".lab/closed")
+                closed.mkdir(exist_ok=True)
+                STATE.rename(closed / run)
+        return result
+
+
+def archive_story(run, account, region):
+    state = Path(".lab/aws-story")
+    if not (state / "run.json").is_file():
+        return
+    saved = json.loads((state / "run.json").read_text())
+    if (saved["fair"], saved["account"], saved["region"]) == (run, account, region):
+        closed = state.parent / "closed"
+        closed.mkdir(exist_ok=True)
+        state.rename(closed / run)
+
+
+def present_story(args):
+    import fcntl
+    state = Path(".lab/aws-story")
+    state.parent.mkdir(exist_ok=True)
+    with (state.parent / "managed.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if state.exists() or (STATE / "run.json").exists():
+            raise RuntimeError("A saved fair exists. Recover it before launching another.")
+        cidr = ipaddress.IPv4Network(args.visitor_cidr)
+        if cidr.prefixlen != 32:
+            raise RuntimeError("Use the presenter's IPv4 address with /32.")
+        catalog = json.loads(Path("lab/story.json").read_text())
+        preflight()
+        run = "pie-" + secrets.token_hex(5)
+        expires = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        saved = dict(fair=run, account=args.account, region=args.region, cidr=str(cidr), expires_at=expires)
+        # Serialize the handoff with a direct piepass infra up in this checkout.
+        with (state.parent / "runner.lock").open("a") as runner:
+            fcntl.flock(runner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if state.exists() or (STATE / "run.json").exists():
+                raise RuntimeError("Another AWS fair has started in this checkout.")
+            with tempfile.TemporaryDirectory(dir=state.parent) as tmp:
+                start = Path(tmp) / "run"
+                start.mkdir(mode=0o700)
+                (start / "run.json").write_text(json.dumps(saved))
+                (start / "fair").write_text(run)
+                (start / "region").write_text(args.region)
+                start.rename(state)
+        print(f"Proof of Crust run {run}; lease ends {expires}", flush=True)
+        os.environ.update(FAIR=run, FAIR_EXPIRES_AT=expires, VISITOR_CIDR=str(cidr),
+                          PIEPASS_EVIDENCE_STATE=str(state))
+        deadline = time.monotonic() + 3600
+        try:
+            for scene in catalog["scenes"]:
+                if scene.get("encore") and not args.with_turtle:
+                    continue
+                name = scene["id"]
+                setup_status = child(["bash", "scripts/story-aws", name], deadline)
+                if setup_status:
+                    print(f"{name}: AWS setup exited {setup_status}.", file=sys.stderr)
+                    return 1
+                if name == "opening":
+                    (state / "presentation-logs").touch()
+                    presentation_logs(run, True, story=True)
+                probe_status = child(["python3", "scripts/live-probes", name, "--story"], deadline)
+                if probe_status:
+                    print(f"{name}: live probes exited {probe_status}.", file=sys.stderr)
+                    return 1
+            return 0
+        finally:
+            try:
+                if (state / "presentation-logs").exists():
+                    presentation_logs(run, False, story=True)
+            finally:
+                if not recover(run, args.region):
+                    raise RuntimeError(f"Cleanup incomplete. Recover {run} with --access-logs.")
+                archive_story(run, args.account, args.region)
+
+
+def interrupt(signum, _frame):
+    raise InterruptedError(f"Received signal {signum}.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("profile", "account", "region", "role"):
+        parser.add_argument("--" + name, required=True)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("opening", "present"):
+        first = commands.add_parser(name)
+        first.add_argument("--visitor-cidr", required=True)
+        first.add_argument("--piepass", default="./target/debug/piepass")
+    story = commands.add_parser("story", help="deploy, probe and close the two-NLB Proof of Crust story")
+    story.add_argument("--visitor-cidr", required=True)
+    story.add_argument("--with-turtle", action="store_true", help="include the Cookie Factory issuer control")
+    commands.add_parser("discover")
+    for name in ("verify", "recover"):
+        sub = commands.add_parser(name)
+        sub.add_argument("run")
+        if name == "recover":
+            sub.add_argument("--access-logs", action="store_true", help="remove this fair’s presentation log delivery and objects")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[0-9]{12}", args.account):
+        parser.error("--account must be a 12-digit AWS account ID")
+    if hasattr(args, "run") and not RUN_ID.fullmatch(args.run):
+        parser.error("select a single pie-<10 hex digits> run")
+    os.environ.update(AWS_PROFILE=args.profile, AWS_REGION=args.region,
+                      AWS_DEFAULT_REGION=args.region, AWS_PAGER="", PIEPASS_PIN_ACCOUNT=args.account)
+    identity = aws("sts", "get-caller-identity")
+    role = rf"arn:[^:]+:sts::{args.account}:assumed-role/{re.escape(args.role)}/[^/]+"
+    if identity["Account"] != args.account or not re.fullmatch(role, identity["Arn"]):
+        raise RuntimeError("AWS identity differs from the pinned account and role.")
+    if args.command in ("opening", "present"):
+        return opening(args)
+    if args.command == "story":
+        return present_story(args)
+    if args.command == "discover":
+        discover()
+        return 0
+    if args.command == "recover":
+        if args.access_logs:
+            presentation_logs(args.run, False)
+        clean = recover(args.run, args.region)
+        if clean:
+            archive_story(args.run, args.account, args.region)
+        return int(not clean)
+    return int(not verify(args.run))
+
+
+def cli():
+    try:
+        return main()
+    except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        # A setup failure can be followed by separate log-delivery and teardown errors.
+        errors = traceback.format_exception(type(exc), exc, exc.__traceback__, limit=0)
+        sys.exit("fairctl: " + "".join(errors).rstrip())
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, interrupt)
+    signal.signal(signal.SIGINT, interrupt)
+    sys.exit(cli())

@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Package the staged walkthrough and illustrations for GitHub Pages."""
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+
+ILLUSTRATIONS = {
+    "apple-delivery.jpg",
+    "badge-details.jpg",
+    "baker-fern.jpg",
+    "baker-pip.jpg",
+    "brass-reader.jpg",
+    "cider-stall-evening.jpg",
+    "counter-string.jpg",
+    "crow-at-reader.jpg",
+    "crow-at-six.jpg",
+    "crow-finds-apple.jpg",
+    "fair-at-work.jpg",
+    "fern-enters.jpg",
+    "kitchen-front.jpg",
+    "orchard-hare.jpg",
+    "pip-at-reader.jpg",
+    "recalled-apple-ledger.jpg",
+    "ribbon-inside.jpg",
+    "ribbon-refused.jpg",
+    "shopcounter-front.jpg",
+    "village-feast.jpg",
+    "village-matinee-shop.jpg",
+    "watching-crow.jpg",
+    "wrapper-ribbon.jpg",
+}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, help="new or empty site directory")
+    output = parser.parse_args().output.resolve()
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        parser.error("Choose a new or empty output directory.")
+
+    repo = Path(__file__).resolve().parents[1]
+    tree = subprocess.check_output(["git", "write-tree"], cwd=repo, text=True).strip()
+
+    def staged(path):
+        return subprocess.check_output(["git", "cat-file", "blob", f"{tree}:{path}"], cwd=repo)
+
+    html = staged("docs/present.html").decode()
+    references = set(re.findall(r"""['"]\.\./art/([^'"]+)['"]""", html))
+    if references != ILLUSTRATIONS:
+        parser.error("The walkthrough artwork differs from the Pages inventory.")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
+        site = Path(scratch) / "site"
+        (site / "art").mkdir(parents=True)
+        for name in sorted(ILLUSTRATIONS):
+            (site / "art" / name).write_bytes(staged("art/" + name))
+        (site / "index.html").write_text(html.replace("../art/", "art/"), encoding="utf-8")
+        (site / "local.txt").write_bytes(staged("docs/LOCAL.md"))
+        site.replace(output)
+    print(f"Packaged the walkthrough, {len(ILLUSTRATIONS)} illustrations and local.txt in {output}")
+
+
+if __name__ == "__main__":
+    main()

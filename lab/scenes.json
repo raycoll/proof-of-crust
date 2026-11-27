@@ -1,0 +1,7 @@
+[
+  {"id":"opening","title":"Opening bell","kitchen":null,"probes":[["pip","kitchen","receipt"],["visitor","kitchen","no-badge"],["cart","kitchen","issuer"],["ribbon","kitchen","receipt"]]},
+  {"id":"early-shift","title":"Pip lights the first oven","kitchen":{"Field":"subject-cn","MatchType":"exact","Value":"pip-oven","Action":"accept"},"probes":[["pip","kitchen","receipt"],["fern","kitchen","filter"],["ribbon","kitchen","filter"]]},
+  {"id":"oven-crew","title":"Fern joins the bake","kitchen":{"Field":"san-uri","MatchType":"prefix","Value":"spiffe://bakery/oven/","Action":"accept"},"probes":[["pip","kitchen","receipt"],["fern","kitchen","receipt"],["ribbon","kitchen","filter"]]},
+  {"id":"recall","title":"The Pie Pincher at the kitchen door","kitchen":{"Field":"san-uri","MatchType":"prefix","Value":"spiffe://bakery/oven/","Action":"accept"},"revoked":true,"probes":[["pincher","kitchen","revoked"],["fern","kitchen","receipt"]]},
+  {"id":"delivery","title":"The last cart of apples","kitchen":{"Field":"san-uri","MatchType":"prefix","Value":"spiffe://bakery/oven/","Action":"accept"},"revoked":true,"hatch":{"Field":"san-uri","MatchType":"exact","Value":"spiffe://orchard/fair/apple-cart","Action":"accept"},"probes":[["cart","hatch","receipt"],["till","hatch","filter"],["fern","kitchen","receipt"],["cart","kitchen","issuer"],["pincher","kitchen","revoked"]]}
+]

@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# Called by piepass after account validation. Local verification substitutes an
+# offline AWS CLI double. The presenter can inspect every cloud operation here.
+set -euo pipefail
+umask 077
+: "${FAIR:?piepass run name required}" "${AWS_REGION:?piepass region required}"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then state=.lab/aws; fi
+assembly=$state/assembly
+export PIEPASS_STATE=$state
+source scripts/counter
+source scripts/close
+# Stack tags propagate to supported resources. Tag API-created resources at creation.
+write_tags() {
+  : "${FAIR_EXPIRES_AT:?run expiry required}"
+  aws_tags=("lab=nlb-mtls" "FairRun=$FAIR" "lab-expires-at=$FAIR_EXPIRES_AT")
+}
+save_value() { printf '%s\n' "$2" > "$1.tmp"; mv "$1.tmp" "$1"; }
+
+recover_certificate() {
+  local domain=$1 marker=$2 record=$3 candidate tag candidates
+  local found=""
+  candidates=$(aws acm list-certificates --includes keyTypes=RSA_2048,EC_secp384r1 \
+    --query "CertificateSummaryList[?DomainName=='$domain'].CertificateArn" --output text)
+  for candidate in $candidates; do
+    tag=$(aws acm list-tags-for-certificate --certificate-arn "$candidate" --query "Tags[?Key=='FairRun'].Value | [0]" --output text)
+    if [[ "$tag" == "$FAIR" ]]; then
+      [[ -z "$found" ]] || { echo 'Multiple ACM certificates carry the run tag; inspect ACM.' >&2; return 1; }
+      found=$candidate
+    fi
+  done
+  [[ -n "$found" ]] || { echo 'Pending ACM import has no visible tagged certificate. See AWS recovery in the walkthrough.' >&2; return 1; }
+  save_value "$record" "$found"
+  rm "$marker"
+}
+import_server() {
+  local door=$1 door_ca=${2:-server/ca.pem} marker record cert
+  marker=$state/$door-import-pending
+  record=$state/$door-arn
+  if [[ -s "$record" ]]; then
+    rm -f "$marker"
+  elif [[ -e "$marker" ]]; then
+    recover_certificate "$door.bakery" "$marker" "$record"
+  else
+    touch "$marker"
+    echo "aws acm import-certificate · $door.bakery"
+    cert=$(aws acm import-certificate --certificate "fileb://$state/pki/$door.pem" \
+      --private-key "fileb://$state/pki/$door.key" --certificate-chain "fileb://$state/pki/$door_ca" \
+      --tags "Key=lab,Value=nlb-mtls" "Key=FairRun,Value=$FAIR" "Key=lab-expires-at,Value=$FAIR_EXPIRES_AT" --query CertificateArn --output text)
+    save_value "$record" "$cert"
+    rm "$marker"
+  fi
+}
+up() {
+  local bucket host door
+  write_tags
+  save_value "$state/fair" "$FAIR"
+  save_value "$state/region" "$AWS_REGION"
+  echo 'aws cloudformation deploy · Fair'
+  aws cloudformation deploy --stack-name "$FAIR" --template-file "$assembly/Fair.template.json" \
+    --parameter-overrides "VisitorCidr=$VISITOR_CIDR" "FairRun=$FAIR" "LabExpiry=$FAIR_EXPIRES_AT" --tags "${aws_tags[@]}" --no-fail-on-empty-changeset
+  bucket=$(output "$FAIR" Bucket)
+  echo 'aws s3 cp · bakery and orchard CA certificates'
+  aws s3 cp "$state/pki/bakery/ca.pem" "s3://$bucket/bakery.pem" --only-show-errors
+  aws s3 cp "$state/pki/orchard/ca.pem" "s3://$bucket/orchard.pem" --only-show-errors
+  for door in kitchen hatch; do import_server "$door"; done
+  host=$(output "$FAIR" Host)
+  save_value "$state/host" "$host"
+}
+apply_door() {
+  local name=$1 door=$2 port=$3 stack="$FAIR-$2"
+  local bucket vpc target nlb group store
+  write_tags
+  bucket=$(output "$FAIR" Bucket)
+  vpc=$(output "$FAIR" Vpc)
+  target=$(output "$FAIR" Target)
+  nlb=$(output "$FAIR" Nlb)
+  if [[ "${4:-create}" == create ]]; then
+    echo "aws cloudformation deploy · $name trust store and target group"
+    aws cloudformation deploy --stack-name "$stack" --template-file "$assembly/$name.template.json" \
+      --parameter-overrides "Door=$door" "Vpc=$vpc" "Target=$target" "Bucket=$bucket" "FairRun=$FAIR" "LabExpiry=$FAIR_EXPIRES_AT" --tags "${aws_tags[@]}" --no-fail-on-empty-changeset
+  fi
+  group=$(output "$stack" Group)
+  store=$(output "$stack" Store)
+  configure_listener "$name" "$door" "$port" "$nlb" "$group" "$store"
+}
+configure_listener() {
+  local name=$1 door=$2 port=$3 nlb=$4 group=$5 store=$6 cert listener action
+  cert=$(cat "$state/$door-arn")
+  # shellcheck disable=SC2016
+  listener=$(aws elbv2 describe-listeners --load-balancer-arn "$nlb" --query "Listeners[?Port==\`$port\`].ListenerArn | [0]" --output text)
+  action=create-listener
+  [[ -z "$listener" || "$listener" == None ]] || action=modify-listener
+  python3 - "$assembly/$name.listener.json" "$state/request.json.tmp" "$nlb" "$cert" "$group" "$store" "$action" "$listener" "$FAIR" "$FAIR_EXPIRES_AT" <<'PY'
+import json, sys
+from pathlib import Path
+source, dest, nlb, cert, group, store, action, listener, run, expires = sys.argv[1:]
+request = json.loads(Path(source).read_text())
+request["LoadBalancerArn"] = nlb
+request["Certificates"][0]["CertificateArn"] = cert
+request["DefaultActions"][0]["TargetGroupArn"] = group
+request["MutualAuthentication"]["TrustStoreArn"] = store
+if action == "modify-listener":
+    request = {"ListenerArn": listener, "SslPolicy": request["SslPolicy"],
+               "MutualAuthentication": request["MutualAuthentication"]}
+else:
+    request["Tags"] = [{"Key": k, "Value": v} for k, v in (
+        ("lab", "nlb-mtls"), ("FairRun", run), ("lab-expires-at", expires))]
+Path(dest).write_text(json.dumps(request))
+PY
+  mv "$state/request.json.tmp" "$state/request.json"
+  echo "aws elbv2 $action · $name TLS $port"
+  aws elbv2 "$action" --cli-input-json "file://$state/request.json" >/dev/null
+  echo "aws elbv2 wait target-in-service · $name"
+  aws elbv2 wait target-in-service --target-group-arn "$group"
+}
+apply_recall() {
+  local store bucket ids serial listed crl=$state/pki/bakery.crl.pem
+  if [[ $# == 1 ]]; then store=$1; else store=$(output "$FAIR-kitchen" Store); fi
+  bucket=$(output "$FAIR" Bucket)
+  serial=$(openssl x509 -in "$state/pki/apple.pem" -noout -serial)
+  listed=$(openssl crl -in "$crl" -text -noout | awk '/Serial Number:/ { print $NF }')
+  [[ "$listed" == "${serial#serial=}" ]] || { echo "Unexpected serial in bakery recall." >&2; return 1; }
+  openssl verify -crl_check -CAfile "$state/pki/bakery/ca.pem" -CRLfile "$crl" "$state/pki/spruce.pem"
+  ids=$(aws elbv2 describe-trust-store-revocations --trust-store-arn "$store" \
+    --query 'TrustStoreRevocations[].RevocationId' --output text)
+  if [[ -z "$ids" || "$ids" == None ]]; then
+    if [[ -e "$state/recall-pending" || -e "$state/kitchen-revocation-id" ]]; then
+      echo 'Pending recall has no visible registration. Inspect the kitchen trust store before retrying.' >&2
+      return 1
+    fi
+    echo 'aws s3 cp · signed bakery CRL'
+    aws s3 cp "$crl" "s3://$bucket/bakery.crl.pem" --only-show-errors
+    touch "$state/recall-pending"
+    echo 'aws elbv2 add-trust-store-revocations · kitchen'
+    ids=$(aws elbv2 add-trust-store-revocations --trust-store-arn "$store" \
+      --revocation-contents "RevocationType=CRL,S3Bucket=$bucket,S3Key=bakery.crl.pem" \
+      --query 'TrustStoreRevocations[].RevocationId' --output text)
+  fi
+  [[ "$ids" =~ ^[0-9]+$ ]] || { echo 'Expected one registered kitchen CRL.' >&2; return 1; }
+  # Read back the registered file, including after a lost add response.
+  local location
+  location=$(aws elbv2 get-trust-store-revocation-content --trust-store-arn "$store" \
+    --revocation-id "$ids" --query Location --output text)
+  curl --disable --proto '=https' --fail --silent --show-error --max-time 30 "$location" \
+    --output "$state/registered.crl.tmp"
+  openssl crl -in "$state/registered.crl.tmp" -outform DER -out "$state/registered.der"
+  openssl crl -in "$crl" -outform DER -out "$state/intended.der"
+  cmp -s "$state/intended.der" "$state/registered.der" || { echo 'Registered CRL differs from the signed bakery recall.' >&2; return 1; }
+  save_value "$state/kitchen-revocation-id" "$ids"
+  rm -f "$state/recall-pending"
+  echo "Confirmed registered bakery CRL for serial $listed."
+}
+# The two-door walkthrough uses the same retry-safe ACM, listener and CRL operations.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
+case "${1:-}" in
+  up) up ;;
+  apply)
+    case "$2" in
+      opening) apply_door Kitchen kitchen 443 ;;
+      early-shift|oven-crew) apply_door Kitchen kitchen 443 existing ;;
+      recall) apply_recall ;;
+      delivery) apply_door Hatch hatch 8443 ;;
+      *) exit 2 ;;
+    esac ;;
+  down)
+    # A failure before the first stack operation leaves only local state.
+    save_value "$state/fair" "$FAIR"
+    save_value "$state/region" "$AWS_REGION"
+    for door in kitchen hatch; do
+      if [[ -e "$state/$door-import-pending" && ! -s "$state/$door-arn" ]]; then
+        recover_certificate "$door.bakery" "$state/$door-import-pending" "$state/$door-arn"
+      fi
+    done
+    # Allow teardown of a run started with the earlier single server certificate.
+    if [[ -e "$state/import-pending" && ! -s "$state/server-arn" ]]; then
+      legacy_domain=$(openssl x509 -in "$state/pki/counter.pem" -noout -subject -nameopt RFC2253)
+      recover_certificate "${legacy_domain#subject=CN=}" "$state/import-pending" "$state/server-arn"
+    fi
+    close_fair
+    ;;
+  *) exit 2 ;;
+esac

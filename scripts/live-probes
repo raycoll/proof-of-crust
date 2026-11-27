@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Verify live kitchen and hatch probes against their run's TLS access logs."""
+from datetime import datetime, timezone
+import gzip
+import ipaddress
+import json
+import os
+import re
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import time
+
+STATE = Path(os.environ.get("PIEPASS_EVIDENCE_STATE", ".lab/aws"))
+BADGE = {"pip": "apple", "fern": "spruce", "pincher": "apple", "visitor": None, "turtle": "cookie-guest/turtle"}
+RECEIPTS = {"kitchen": "KITCHEN | mince pies on the cooling rack", "hatch": "HATCH | apples received for the next bake"}
+STATUS = {"issuer": "Failed:ClientCertUntrusted", "filter": "Failed:CertificateFilterNoMatch",
+          "no-badge": "Failed:ClientCertMissing", "revoked": "Failed:ClientCertCrlHit", "receipt": "Success",
+          "pies": "Success", "string": "Success", "missing": "Success"}
+HTTP_OUTCOMES = {"pies": (200, RECEIPTS["kitchen"]), "string": (200, "SHOPCOUNTER | one spool of red string"),
+                 "missing": (404, "No string in the kitchen.")}
+
+
+def aws(*args):
+    response = subprocess.check_output(["aws", *args, "--output", "json", "--no-cli-pager"], timeout=60)
+    return json.loads(response or "{}")
+
+
+def connection_observation(errors, exit_code):
+    """Describe what OpenSSL saw on an empty response, without assigning a policy cause."""
+    errors = errors.lower()
+    if b"certificate verify failed" in errors or b"verify error:num=" in errors:
+        return "server certificate verification failed"
+    if re.search(rb"alert read:[^\n]*close[ _]notify", errors):
+        return "close_notify"
+    alert = re.search(rb"ssl alert number (\d+)\b", errors)
+    if alert:
+        return "SSL alert number " + alert[1].decode()
+    if b"unexpected eof" in errors or exit_code == 0:
+        return "connection closed"
+    if b"write client certificate" in errors or b"read server hello" in errors:
+        return "connection ended during TLS"
+    if b"connection refused" in errors or b"network is unreachable" in errors or b"getaddrinfo" in errors:
+        return "endpoint unreachable"
+    return "connection failed before a peer response"
+
+
+def read_http(data):
+    headers, separator, payload = data.partition(b"\r\n\r\n")
+    first = headers.split(b"\r\n", 1)[0]
+    status = re.fullmatch(rb"HTTP/1\.[01] ([0-9]{3})(?: [^\r\n]*)?", first)
+    if not separator or not status:
+        raise ValueError("incomplete or malformed HTTP response")
+    return first.decode("ascii", "replace"), int(status[1]), payload
+
+
+def knock(host, actor, door, expected, scene, path=None, *, door_ca="server/ca.pem", tls_flag="-tls1_3"):
+    port = 8443 if door == "hatch" else 443
+    name = door + ".bakery"
+    path = path or {"kitchen": "/pies", "hatch": "/deliveries", "shopcounter": "/string"}[door]
+    request = f"GET {path} HTTP/1.0\r\nHost: {name}\r\nConnection: close\r\n\r\n"
+    args = ["openssl", "s_client", "-connect", f"{host}:{port}", "-servername", name,
+            "-verify_hostname", name, "-verify_return_error", "-CAfile", door_ca,
+            "-quiet", "-ignore_unexpected_eof", "-state", tls_flag]
+    leaf = BADGE.get(actor, actor)
+    if leaf:
+        args += ["-cert", leaf + ".pem", "-key", leaf + ".key"]
+    print(f"{actor} → {door}   {request.splitlines()[0]}\n{shlex.join(args)}", flush=True)
+    evidence_dir = STATE / "evidence" / scene
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    previous_receipts = 0
+    expects_http = STATUS[expected] == "Success"
+    http_outcome = (200, RECEIPTS[door]) if expected == "receipt" else HTTP_OUTCOMES.get(expected)
+    for attempt in range(24):
+        time.sleep(3)
+        start = time.time()
+        try:
+            result = subprocess.run(args, cwd=STATE / "pki", input=request.encode(),
+                                    capture_output=True, timeout=10)
+            body, errors = result.stdout, result.stderr
+            exit_code = result.returncode
+        except subprocess.TimeoutExpired as error:
+            body, errors = error.stdout or b"", error.stderr or b""
+            exit_code = None
+        end = time.time()
+        with (evidence_dir / "attempts.jsonl").open("a") as attempts:
+            print(json.dumps({"actor": actor, "door": door, "start": start, "end": end,
+                              "openssl_exit": exit_code, "timed_out": exit_code is None,
+                              "stdout": body.decode(errors="replace"),
+                              "stderr": errors.decode(errors="replace")}), file=attempts)
+        endpoint = f"{actor} at {name}"
+        if exit_code is None:
+            detail = "connection timed out"
+            print(f"{endpoint}: {detail}; retrying.", flush=True)
+            continue
+        detail = connection_observation(errors, exit_code)
+        if detail == "server certificate verification failed":
+            raise RuntimeError(f"Inconclusive: {endpoint}: {detail}")
+        http_status = None
+        receipt = None
+        if body:
+            try:
+                first, http_status, payload = read_http(body)
+            except ValueError as error:
+                raise RuntimeError(f"Inconclusive: {endpoint}: {error}") from error
+            detail = first
+            print(f"{endpoint}: {first}\n{payload.decode(errors='replace').rstrip()}", flush=True)
+            if exit_code != 0:
+                raise RuntimeError(f"Inconclusive: {endpoint} received HTTP but OpenSSL exited {exit_code}")
+            # Retry a known old response during listener or CRL propagation.
+            prior = {"kitchen": HTTP_OUTCOMES["missing"] if path == "/string" else HTTP_OUTCOMES["pies"],
+                     "shopcounter": HTTP_OUTCOMES["string"]}.get(door)
+            previously_admitted = (scene in ("early-shift", "job-check") and actor in ("fern", "ribbon")
+                                   or scene == "recall" and actor == "pincher")
+            if (not expects_http and prior and previously_admitted and
+                    (http_status, payload) == (prior[0], (prior[1] + "\n").encode())):
+                previous_receipts += 1
+                print(f"Policy transition: {actor} still received HTTP from {door}. "
+                      "Enforcement unverified. Retrying on a fresh connection.", flush=True)
+                time.sleep(10)
+                continue
+            if not http_outcome:
+                raise RuntimeError(f"Inconclusive: {endpoint} returned HTTP {http_status} during a rejection probe")
+            if (http_status, payload) != (http_outcome[0], (http_outcome[1] + "\n").encode()):
+                raise RuntimeError(f"Inconclusive: {endpoint}: expected HTTP {http_outcome[0]} and {http_outcome[1]!r}")
+            receipt = payload.decode().removesuffix("\n")
+            break
+        print(f"{endpoint}: no HTTP response (OpenSSL exit {exit_code}); {detail}.", flush=True)
+        # Only a correlated NLB record can attribute a response-less connection to policy.
+        if not expects_http and (detail in {"close_notify", "connection closed", "connection ended during TLS"}
+                                 or detail.startswith("SSL alert number ")):
+            print("Awaiting the NLB verification log.", flush=True)
+            break
+        print(f"Probe {attempt + 1} inconclusive; retrying on a fresh connection.", flush=True)
+    else:
+        raise RuntimeError(f"Inconclusive: {actor} at {name}: {detail}; expected {expected}")
+    return dict(actor=actor, door=door, port=port, path=path, expected=expected,
+                start=start-1, end=end+1, previous_receipts=previous_receipts,
+                http_status=http_status, receipt=receipt, transport=detail, openssl_exit=exit_code)
+
+
+def match(line, resource, client, probes):
+    fields = shlex.split(line)
+    if len(fields) < 23 or fields[:2] != ["tls", "3.0"] or fields[3] != resource:
+        return
+    if fields[5].rsplit(":", 1)[0] != client or fields[21] == "-":
+        return
+    stamp = datetime.fromisoformat(fields[21].replace("Z", "+00:00"))
+    stamp = (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).timestamp()
+    windows = [p for p in probes if p.get("resource", resource) == resource
+               and fields[6].endswith(":" + str(p["port"])) and p["start"] <= stamp <= p["end"]]
+    if len(windows) > 1:
+        raise RuntimeError("Inconclusive: one NLB record matches multiple probe windows")
+    for p in windows:
+        p["records"].add(line.strip())
+        p["statuses"].add(fields[22])
+
+
+def confirm_before_recall(folder, resource, source):
+    baseline = folder.parent / "before-recall"
+    windows = json.loads((baseline / "windows.json").read_text())
+    rows = json.loads((baseline / "results.json").read_text())
+    for p in windows:
+        p.update(records=set(), statuses=set())
+    for batch in folder.glob("batch-*.gz"):
+        with gzip.open(batch, "rt") as stream:
+            for line in stream:
+                match(line, resource, source, windows)
+    for p, row in zip(windows, rows, strict=True):
+        if p["actor"] != row["actor"] or p["door"] != row["door"]:
+            raise RuntimeError("Before-recall evidence differs from the saved probe")
+        if len(p["records"]) == 1 and p["statuses"] == {"Success"}:
+            row["tls_verify_status"] = "Success"
+    (baseline / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
+
+
+def main(scene, story=False):
+    run = json.loads((STATE/"run.json").read_text())
+    lb, = aws("elbv2", "describe-load-balancers", "--names", run["fair"])["LoadBalancers"]
+    by_door = {"kitchen": lb, "hatch": lb}
+    if story:
+        counter, = aws("elbv2", "describe-load-balancers", "--names", run["fair"] + "-counter")["LoadBalancers"]
+        by_door["shopcounter"] = counter
+    arn = lb["LoadBalancerArn"]
+    bucket = f"{run['account']}-{run['region']}-{run['fair']}"
+    prefix = None
+    for lb_arn in {entry["LoadBalancerArn"] for entry in by_door.values()}:
+        attrs = {a["Key"]: a["Value"] for a in aws("elbv2", "describe-load-balancer-attributes",
+                 "--load-balancer-arn", lb_arn)["Attributes"]}
+        if attrs.get("access_logs.s3.enabled") != "true" or attrs.get("access_logs.s3.bucket") != bucket:
+            raise RuntimeError("Enable access logs in this fair's bucket on every NLB first")
+        lb_prefix = attrs.get("access_logs.s3.prefix", "")
+        if story and lb_prefix != "tls-probe":
+            raise RuntimeError("The story NLB log prefix differs from its managed delivery policy")
+        prefix = "/".join(filter(None, [lb_prefix, "AWSLogs", run["account"],
+                                        "elasticloadbalancing", run["region"]])) + "/"
+    if story:
+        catalog = json.loads(Path("lab/story.json").read_text())["scenes"]
+        cases = [(actor, door, expected, path) for actor, door, path, expected in
+                 next(item["probes"] for item in catalog if item["id"] == scene)]
+    else:
+        catalog = json.loads(Path("lab/scenes.json").read_text())
+        cases = ([("pincher","kitchen","receipt"), ("fern","kitchen","receipt")] if scene == "before-recall"
+                 else next(item["probes"] for item in catalog if item["id"] == scene))
+    door_ca = "proof-of-crust/doors/ca.pem" if story else "server/ca.pem"
+    if story and not (STATE / "pki" / door_ca).is_file():
+        subprocess.run(["bash", "scripts/pki", "check-story"], check=True,
+                       env={**os.environ, "PIEPASS_STATE": str(STATE)})
+    # The original kitchen-and-hatch CLI reproduces its historical TLS 1.2 probes.
+    probe_options = {"door_ca": door_ca, "tls_flag": "-tls1_3" if story else "-tls1_2"}
+    probes = []
+    for actor, door, expected, *path in cases:
+        source_lb = by_door[door]
+        probe = knock(source_lb["DNSName"], actor, door, expected, scene, *path, **probe_options)
+        probe["resource"] = source_lb["LoadBalancerArn"].split(":loadbalancer/")[1]
+        probes.append(probe)
+    folder = STATE/"evidence"/scene
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder/"windows.json").write_text(json.dumps(probes))
+    for probe in probes:
+        probe.update(records=set(), statuses=set())
+    source = str(ipaddress.ip_network(run["cidr"]).network_address)
+    common = ["--bucket", bucket, "--expected-bucket-owner", run["account"]]
+    seen = set()
+    deadline = time.monotonic() + 600
+    while True:
+        for obj in aws("s3api", "list-objects-v2", *common, "--prefix", prefix).get("Contents", []):
+            key = obj["Key"]
+            if key in seen or not key.endswith(".gz"):
+                continue
+            seen.add(key)
+            dest = folder / f"batch-{len(seen)}.gz"
+            aws("s3api", "get-object", *common, "--key", key, str(dest))
+            with gzip.open(dest, "rt") as stream:
+                for line in stream:
+                    for resource in {p["resource"] for p in probes}:
+                        match(line, resource, source, probes)
+        for p in probes:
+            if len(p["records"]) > 1:
+                raise RuntimeError(f"Inconclusive: multiple NLB records match {p['actor']} at {p['door']}")
+            if (STATUS[p["expected"]] != "Success" and p["statuses"] == {"Failed:UnmappedConnectionError"}
+                    and not p.get("resampled")):
+                print(f"{p['actor']} at {p['door']}: AWS reported an unmapped connection error. "
+                      "Taking another sample.", flush=True)
+                fresh = knock(by_door[p["door"]]["DNSName"], p["actor"], p["door"], p["expected"], scene, p["path"], **probe_options)
+                fresh["previous_receipts"] += p["previous_receipts"]
+                p.update(fresh, records=set(), statuses=set(), resampled=True)
+                saved = [{k: v for k, v in probe.items() if k not in {"records", "statuses"}}
+                         for probe in probes]
+                (folder / "windows.json").write_text(json.dumps(saved))
+            if p["statuses"] - {STATUS[p["expected"]]}:
+                actual = ", ".join(sorted(p["statuses"]))
+                raise RuntimeError(f"Inconclusive: {p['actor']} at {p['door']} logged {actual}; "
+                                   f"expected {STATUS[p['expected']]}")
+        if all((not story and p["expected"] == "receipt") or p["records"] for p in probes):
+            break
+        if time.monotonic() >= deadline:
+            missing = ", ".join(f"{p['actor']} at {p['door']}" for p in probes if not p["records"]
+                                and (story or p["expected"] != "receipt"))
+            raise RuntimeError(f"Inconclusive: missing matched NLB verification log for {missing}")
+        time.sleep(15)
+    if story:
+        with (folder / "matched-lines.log").open("w") as raw:
+            for probe in probes:
+                for line in sorted(probe["records"]):
+                    print(line, file=raw)
+    results = []
+    for p in probes:
+        verification = next(iter(p["statuses"]), None)
+        observed = p["transport"] if p["http_status"] else f"no HTTP response ({p['transport']})"
+        cause = f"tls_verify_status={verification}" if verification else "HTTP receipt only"
+        print(f"{p['actor']} at {p['door']}: {observed} · {cause}", flush=True)
+        row = {key: p[key] for key in ("actor", "door", "path", "http_status", "receipt",
+                                      "transport", "openssl_exit", "previous_receipts")}
+        results.append({**row, "tls_verify_status": verification})
+    (folder / "results.json").write_text(json.dumps(results, indent=2) + "\n")
+    if scene == "recall" and (folder.parent / "before-recall/results.json").is_file():
+        confirm_before_recall(folder, arn.split(":loadbalancer/")[1], source)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], story=sys.argv[2:] == ["--story"])

@@ -1,0 +1,36 @@
+{
+  "kitchen_filters": [
+    {"Field":"san-uri", "MatchType":"prefix", "Value":"spiffe://bakery/oven/", "Action":"accept"},
+    {"Field":"san-uri", "MatchType":"exact", "Value":"spiffe://orchard/fair/apple-cart", "Action":"accept"}
+  ],
+  "scenes": [
+    {"id":"opening", "probes":[
+      ["pip","kitchen","/pies","pies"],
+      ["ribbon","shopcounter","/string","string"]
+    ]},
+    {"id":"wrong-door", "probes":[
+      ["ribbon","kitchen","/string","missing"],
+      ["ribbon","shopcounter","/string","string"]
+    ]},
+    {"id":"job-check","filtered":true, "probes":[
+      ["ribbon","kitchen","/string","filter"],
+      ["ribbon","shopcounter","/string","string"],
+      ["pip","kitchen","/pies","pies"],
+      ["fern","kitchen","/pies","pies"]
+    ]},
+    {"id":"delivery","filtered":true, "probes":[
+      ["cart","kitchen","/pies","pies"]
+    ]},
+    {"id":"recall","filtered":true, "revoked":true, "probes":[
+      ["pincher","kitchen","/pies","revoked"],
+      ["fern","kitchen","/pies","pies"],
+      ["pincher","shopcounter","/string","revoked"],
+      ["ribbon","shopcounter","/string","string"],
+      ["cart","kitchen","/pies","pies"]
+    ]},
+    {"id":"turtle","filtered":true,"revoked":true,"encore":true,"probes":[
+      ["turtle","shopcounter","/string","issuer"],
+      ["ribbon","shopcounter","/string","string"]
+    ]}
+  ]
+}

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Rehearse in a disposable directory so the presenter's PKI stays intact.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+run=$(mktemp -d)
+trap 'rm -rf "$run"' EXIT
+mkdir "$run/scripts"
+cp "$repo/scripts/pki" "$run/scripts/"
+cd "$run"
+unset PIEPASS_STATE
+scripts/pki init >pki.log 2>&1 || { cat pki.log >&2; exit 1; }
+cd .lab/pki
+for door in kitchen hatch; do
+  openssl verify -purpose sslserver -verify_hostname "$door.bakery" -CAfile server/ca.pem "$door.pem"
+done
+if openssl verify -verify_hostname hatch.bakery -CAfile server/ca.pem kitchen.pem >mismatch 2>&1; then exit 1; fi
+grep -i 'hostname mismatch' mismatch
+openssl verify -purpose sslclient -CAfile bakery/ca.pem apple.pem spruce.pem ribbon.pem
+openssl verify -purpose sslclient -CAfile orchard/ca.pem cart.pem till.pem
+if openssl verify -CAfile bakery/ca.pem cart.pem >wrong-issuer.log 2>&1; then exit 1; fi
+openssl x509 -in cart.pem -noout -ext subjectAltName | grep -F 'URI:spiffe://orchard/fair/apple-cart'
+cd ../..
+scripts/pki revoke
+cd .lab/pki
+if openssl verify -crl_check -CRLfile bakery.crl.pem -CAfile bakery/ca.pem apple.pem >result 2>&1; then exit 1; fi
+grep -i 'certificate revoked' result
+openssl verify -crl_check -CRLfile bakery.crl.pem -CAfile bakery/ca.pem spruce.pem
+echo 'Local issuer, identity and signed CRL fixtures passed.'

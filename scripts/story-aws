@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# The managed fairctl story run pins the sandbox, sets the lease and owns teardown.
+set -euo pipefail
+umask 077
+state=.lab/aws-story
+: "${PIEPASS_PIN_ACCOUNT:?use scripts/fairctl story}" "${FAIR:?}" "${AWS_REGION:?}"
+[[ "$FAIR" == "$(cat "$state/fair")" && "$AWS_REGION" == "$(cat "$state/region")" ]]
+source scripts/aws-lab
+scene=${1:?usage: story-aws SCENE}
+# Preserve the listener requests and service responses for this scene, including
+# operations whose normal stdout is consumed by the provisioner.
+control="$state/evidence/$scene/control"
+mkdir -p "$control"
+aws() {
+  case "$1/$2" in
+    elbv2/create-listener|elbv2/modify-listener|elbv2/describe-listeners|elbv2/describe-load-balancers|elbv2/describe-trust-stores|elbv2/describe-target-health|elbv2/add-trust-store-revocations)
+      local entry
+      entry=$(mktemp -d "$control/$2.XXXXXXXX") || return 1
+      printf '%q ' aws "$@" > "$entry/command"
+      if [[ "${3:-}" == --cli-input-json ]]; then cp "${4#file://}" "$entry/input.json" || return 1; fi
+      command aws "$@" > "$entry/response" || return $?
+      cat "$entry/response"
+      ;;
+    *) command aws "$@" ;;
+  esac
+}
+export PIEPASS_OUT=$assembly PIEPASS_RUN=$FAIR
+node infra/story.cjs "$scene"
+write_tags
+doors=$FAIR-story
+if [[ "$scene" == opening ]]; then
+  if [[ ! -d "$state/pki" ]]; then bash scripts/pki init-story; fi
+  bash scripts/pki check-story
+  aws cloudformation deploy --stack-name "$FAIR" --template-file "$assembly/Fair.template.json" \
+    --parameter-overrides "VisitorCidr=$VISITOR_CIDR" "FairRun=$FAIR" "LabExpiry=$FAIR_EXPIRES_AT" \
+    --tags "${aws_tags[@]}" --no-fail-on-empty-changeset
+  bucket=$(output "$FAIR" Bucket)
+  aws s3 cp "$state/pki/shared.pem" "s3://$bucket/shared.pem" --only-show-errors
+  for door in shopcounter kitchen; do import_server "$door" proof-of-crust/doors/ca.pem; done
+  args=("FairRun=$FAIR" "LabExpiry=$FAIR_EXPIRES_AT" "Bucket=$bucket")
+  for key in Vpc Target Subnet Guard; do
+    value=$(output "$FAIR" "$key")
+    args+=("$key=$value")
+  done
+  aws cloudformation deploy --stack-name "$doors" --template-file "$assembly/Doors.template.json" \
+    --parameter-overrides "${args[@]}" --tags "${aws_tags[@]}" --no-fail-on-empty-changeset
+fi
+store=$(output "$doors" StoreArn)
+if [[ "$scene" == opening || "$scene" == job-check ]]; then
+  kitchen_nlb=$(output "$FAIR" Nlb)
+  counter_nlb=$(output "$doors" ShopcounterArn)
+  kitchen_group=$(output "$doors" KitchenGroupArn)
+  counter_group=$(output "$doors" ShopcounterGroupArn)
+  if [[ "$scene" == opening ]]; then
+    aws elbv2 describe-load-balancers --load-balancer-arns "$counter_nlb" "$kitchen_nlb" \
+      --query 'LoadBalancers[].[LoadBalancerName,DNSName,State.Code]'
+    aws elbv2 describe-trust-stores --trust-store-arns "$store" \
+      --query 'TrustStores[].[Name,NumberOfCaCertificates,Status]'
+    configure_listener Shopcounter shopcounter 443 "$counter_nlb" "$counter_group" "$store"
+  fi
+  configure_listener Kitchen kitchen 443 "$kitchen_nlb" "$kitchen_group" "$store"
+  for nlb in "$counter_nlb" "$kitchen_nlb"; do
+    aws elbv2 describe-listeners --load-balancer-arn "$nlb" --query 'Listeners[].MutualAuthentication'
+  done
+elif [[ "$scene" == recall ]]; then
+  if [[ ! -f "$state/pki/bakery.crl.pem" ]]; then bash scripts/pki revoke; fi
+  apply_recall "$store"
+elif [[ "$scene" == turtle ]]; then
+  bash scripts/pki cookie
+  bash scripts/pki check-story
+fi

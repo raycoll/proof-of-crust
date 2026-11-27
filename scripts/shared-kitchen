@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Run the two-door Proof of Crust story using real OpenSSL connections."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+
+STATE = Path(".lab/story")
+PKI = STATE / "pki"
+ACTORS = {"pip": "apple", "pincher": "apple", "fern": "spruce", "ribbon": "ribbon",
+          "cart": "cart", "turtle": "cookie-guest/turtle"}
+RESPONSES = {
+    "pies": ("HTTP/1.0 200 OK", "KITCHEN | mince pies on the cooling rack"),
+    "string": ("HTTP/1.0 200 OK", "SHOPCOUNTER | one spool of red string"),
+    "missing": ("HTTP/1.0 404 Not Found", "No string in the kitchen."),
+}
+ALERTS = {"issuer": 48, "revoked": 44, "filter": 49}
+
+
+def pki(action):
+    command = ["bash", "scripts/pki", action]
+    result = subprocess.run(command, env={**os.environ, "PIEPASS_STATE": str(STATE)},
+                            capture_output=True, text=True, check=False)
+    if result.returncode:
+        raise RuntimeError(f"{shlex.join(command)} failed:\n{result.stderr}")
+    return result.stdout
+
+
+def inspect(*args):
+    command = ["openssl", *args]
+    print("$ " + shlex.join(command), flush=True)
+    subprocess.run(command, cwd=PKI, check=True)
+
+
+def badge(actor):
+    inspect("x509", "-in", ACTORS[actor] + ".pem", "-noout", "-nameopt", "RFC2253",
+            "-issuer", "-subject", "-serial", "-ext", "subjectAltName")
+
+
+def probe(ports, actor, door, path, expected):
+    result = subprocess.run(["bash", "scripts/probe", str(PKI), f"127.0.0.1:{ports[door]}",
+                             f"{door}.bakery", ACTORS[actor], path],
+                            capture_output=True, text=True, timeout=10, check=False)
+    command, _, response = result.stdout.partition("\n")
+    print(f"# {actor} offers {ACTORS[actor]}.pem at {door}.bakery\n$ {command}", flush=True)
+    headers, _, body = response.partition("\n\n")
+    status = headers.split("\n", 1)[0]
+    if status:
+        print(status)
+    if body:
+        print(body, end="")
+    # Match only an alert reported by the peer. Timeouts, EOF and local server
+    # certificate failures must not pass as either kind of rejection.
+    peer_alert = re.search(r"SSL alert number (\d+)\b", result.stderr)
+    if peer_alert:
+        print(peer_alert.group())
+    if expected in ALERTS:
+        if result.returncode and not response and peer_alert and int(peer_alert[1]) == ALERTS[expected]:
+            return
+    else:
+        want_status, want_body = RESPONSES[expected]
+        if not result.returncode and status == want_status and body == want_body + "\n":
+            return
+    failure = "Inconclusive: healthy control failed" if expected in ("pies", "string") else "Unexpected outcome"
+    raise RuntimeError(f"{failure} for {actor} at {door}. Expected {expected}.\n{result.stderr}")
+
+
+def run_scene(scene):
+    name = scene["id"]
+    print(f"\n# {name}", flush=True)
+    if name == "opening":
+        for ca in ("bakery", "orchard"):
+            inspect("x509", "-in", f"{ca}/ca.pem", "-noout", "-nameopt", "RFC2253", "-subject")
+        badge("pip")
+        badge("ribbon")
+    elif name == "job-check":
+        badge("pip")
+        badge("fern")
+    elif name == "delivery":
+        badge("cart")
+    if name == "turtle":
+        pki("cookie")
+        inspect("x509", "-in", "cookie-guest/cookies/ca.pem", "-noout", "-nameopt", "RFC2253", "-subject")
+        badge("turtle")
+        inspect("verify", "-purpose", "sslclient", "-CAfile", "cookie-guest/cookies/ca.pem",
+                "cookie-guest/turtle.pem")
+    if scene.get("revoked"):
+        print(f"$ PIEPASS_STATE={STATE} bash scripts/pki revoke", flush=True)
+        print(pki("revoke"), end="")
+        inspect("crl", "-in", "bakery.crl.pem", "-noout", "-verify", "-CAfile", "bakery/ca.pem")
+    with subprocess.Popen([os.environ.get("PIEPASS_BIN", "./target/debug/piepass"), "story-door", name],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
+        try:
+            ports = json.loads(server.stdout.readline())
+            for args in scene["probes"]:
+                probe(ports, *args)
+        finally:
+            server.stdin.close()
+            try:
+                server.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                server.kill()
+
+
+def main():
+    story = json.loads(Path("lab/story.json").read_text())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scene", nargs="?", choices=[s["id"] for s in story["scenes"]])
+    args = parser.parse_args()
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / "runner.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if not PKI.exists():
+            pki("init-story")
+        pki("check-story")
+        print(f"# OpenSSL commands below use {PKI} as their working directory.", flush=True)
+        for scene in story["scenes"]:
+            if scene["id"] == args.scene or (args.scene is None and not scene.get("encore")):
+                run_scene(scene)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        sys.exit(f"Story rehearsal: {exc}")

@@ -1,0 +1,175 @@
+# Source from the repository root in Bash, then run close_fair.
+# An empty result means CloudFormation explicitly reported an absent stack.
+fair_stack() {
+  local result status
+  if result=$(aws cloudformation describe-stacks --stack-name "$1" \
+      --query 'Stacks[0].StackId' --output text 2>&1); then
+    printf '%s\n' "$result"
+  else
+    status=$?
+    case "$result" in
+      *"(ValidationError)"*"does not exist"*) return 0 ;;
+      *) printf '%s\n' "$result" >&2; return "$status" ;;
+    esac
+  fi
+}
+# A failed creation may have physical resources but no stack outputs.
+stack_resource() {
+  aws cloudformation list-stack-resources --stack-name "$1" \
+    --query "StackResourceSummaries[?LogicalResourceId=='$2' && ResourceStatus!='DELETE_COMPLETE'].PhysicalResourceId | [0]" --output text
+}
+read_resource() {
+  local value
+  value=$(output "$1" "$2") || return
+  if [[ -z "$value" || "$value" == None ]] && [[ "${PIEPASS_RECOVERY:-}" == true ]]; then
+    value=$(stack_resource "$1" "$3") || return
+  fi
+  printf '%s\n' "$value"
+}
+drop_stack() {
+  aws cloudformation delete-stack --stack-name "$1" &&
+    aws cloudformation wait stack-delete-complete --stack-name "$1"
+}
+wait_for_detached_store() {
+  local store=$1 associated attempt
+  for ((attempt=0; attempt<24; attempt++)); do
+    associated=$(aws elbv2 describe-trust-store-associations --trust-store-arn "$store" \
+      --query 'length(TrustStoreAssociations)' --output text) || return
+    [[ "$associated" == 0 ]] && return 0
+    sleep 5
+  done
+  echo 'Trust store is still associated. Continuing teardown of other resources.' >&2
+  return 75
+}
+close_fair() (
+  set -eu
+  local close_state=${PIEPASS_STATE:-.lab}
+  local fair base nlb names arn sub store ids id bucket tag key record mode deferred=0 delayed=0 detach_status
+  fair=$(cat "$close_state/fair")
+  [[ "$fair" =~ ^pie-[0-9a-f]{10}$ && "$AWS_REGION" == "$(cat "$close_state/region")" ]] ||
+    { echo 'Run name or region mismatch.' >&2; exit 1; }
+  base=$(fair_stack "$fair")
+  if [[ -n "$base" ]]; then
+    nlb=$(read_resource "$base" Nlb Doors)
+    if [[ -n "$nlb" && "$nlb" != None ]]; then
+      if [[ "${PIEPASS_RECOVERY:-}" == true ]]; then
+        # NLB associations can persist after DeleteListener. Remove the owned
+        # NLB, which also removes its listeners, before deleting its trust store.
+        if names=$(aws elbv2 describe-listeners --load-balancer-arn "$nlb" \
+            --query 'Listeners[].ListenerArn' --output text 2>&1); then
+          for arn in "$nlb" $names; do
+            [[ "$arn" == None ]] && continue
+            tag=$(aws elbv2 describe-tags --resource-arns "$arn" \
+              --query 'TagDescriptions[0].Tags[?Key==`lab` || Key==`FairRun`].[Key,Value]' --output json)
+            python3 -c 'import json, sys; sys.exit(dict(json.loads(sys.argv[1])) != {"lab":"nlb-mtls","FairRun":sys.argv[2]})' "$tag" "$fair" ||
+              { echo "Load balancer or listener ownership mismatch." >&2; exit 1; }
+          done
+          for arn in $names; do
+            [[ "$arn" == None ]] && continue
+            mode=$(aws elbv2 describe-listeners --listener-arns "$arn" \
+              --query 'Listeners[0].MutualAuthentication.Mode' --output text)
+            if [[ "$mode" == verify ]]; then
+              aws elbv2 modify-listener --listener-arn "$arn" --mutual-authentication Mode=off >/dev/null
+            fi
+            aws elbv2 delete-listener --listener-arn "$arn"
+          done
+          aws elbv2 delete-load-balancer --load-balancer-arn "$nlb"
+          aws elbv2 wait load-balancers-deleted --load-balancer-arns "$nlb"
+        elif [[ "$names" != *"(LoadBalancerNotFound)"* ]]; then
+          printf '%s\n' "$names" >&2
+          exit 1
+        fi
+      else
+        names=$(aws elbv2 describe-listeners --load-balancer-arn "$nlb" \
+          --query 'Listeners[?Port==`443` || Port==`8443`].ListenerArn' --output text)
+        for arn in $names; do
+          [[ "$arn" == None ]] && continue
+          aws elbv2 delete-listener --listener-arn "$arn"
+        done
+      fi
+    fi
+  fi
+  for sub in hatch kitchen; do
+    arn=$(fair_stack "$fair-$sub")
+    if [[ -n "$arn" ]]; then
+      detach_status=0
+      store=$(read_resource "$arn" Store Store)
+      if [[ -n "$store" && "$store" != None ]]; then
+        if [[ "${PIEPASS_RECOVERY:-}" == true ]]; then
+          detach_status=0
+          wait_for_detached_store "$store" || detach_status=$?
+          if [[ "$detach_status" != 0 && "$detach_status" != 75 ]]; then exit "$detach_status"; fi
+        fi
+        ids=$(aws elbv2 describe-trust-store-revocations --trust-store-arn "$store" \
+          --query 'TrustStoreRevocations[].RevocationId' --output text)
+        for id in $ids; do
+          [[ "$id" == None ]] && continue
+          aws elbv2 remove-trust-store-revocations --trust-store-arn "$store" --revocation-ids "$id"
+        done
+      fi
+      if ! drop_stack "$arn"; then
+        if [[ "$detach_status" == 75 ]]; then delayed=75; else deferred=1; fi
+      fi
+    fi
+  done
+  for record in kitchen-arn hatch-arn server-arn "$close_state"/recovered-*-arn; do
+    record=${record##*/}
+    [[ -s "$close_state/$record" ]] || continue
+    arn=$(cat "$close_state/$record")
+    if tag=$(aws acm list-tags-for-certificate --certificate-arn "$arn" \
+        --query "Tags[?Key=='FairRun'].Value | [0]" --output text 2>&1); then
+      [[ "$tag" == "$fair" ]] || { echo 'Certificate ownership mismatch.' >&2; exit 1; }
+      if ! tag=$(aws acm delete-certificate --certificate-arn "$arn" 2>&1); then
+        if [[ "${PIEPASS_RECOVERY:-}" == true && "$tag" == *"(ResourceInUseException)"* ]]; then
+          echo 'A lab certificate is still associated. Continuing teardown of other resources.' >&2
+          delayed=75
+          continue
+        fi
+        printf '%s\n' "$tag" >&2
+        exit 1
+      fi
+    elif [[ "$tag" != *"(ResourceNotFoundException)"* ]]; then
+      echo "$tag" >&2; exit 1
+    fi
+    rm "$close_state/$record"
+  done
+  if [[ -n "$base" ]]; then
+    bucket=$(read_resource "$base" Bucket Shelf)
+    if [[ -n "$bucket" && "$bucket" != None ]]; then
+      local -a owner=()
+      if [[ "${PIEPASS_RECOVERY:-}" == true ]]; then
+        owner=(--expected-bucket-owner "${PIEPASS_PIN_ACCOUNT:?}")
+      fi
+      local contents keys
+      if ! contents=$(aws s3api list-objects-v2 --bucket "$bucket" ${owner[@]+"${owner[@]}"} \
+          --no-paginate --output json 2>&1); then
+        if [[ "$contents" == *"(NoSuchBucket)"* ]]; then
+          contents='{}'
+        else
+          printf '%s\n' "$contents" >&2
+          exit 1
+        fi
+      fi
+      keys=$(python3 -c '
+import json, sys
+page = json.load(sys.stdin)
+known = {"bakery.pem", "orchard.pem", "bakery.crl.pem", "shared.pem"}
+keys = {entry["Key"] for entry in page.get("Contents", [])}
+if page.get("IsTruncated") or keys - known:
+    print("Preserving bucket contents for inspection. Continuing stack teardown.", file=sys.stderr)
+else:
+    print(" ".join(sorted(keys)))
+' <<< "$contents")
+      for key in $keys; do
+        aws s3api delete-object --bucket "$bucket" --key "$key" ${owner[@]+"${owner[@]}"} >/dev/null
+      done
+    fi
+    drop_stack "$base"
+  fi
+  if [[ "$deferred" == 1 ]]; then
+    echo "Cleanup continued for the fair. Retry recovery for any remaining door stack." >&2
+    exit 1
+  fi
+  if [[ "$delayed" == 75 ]]; then exit 75; fi
+  echo "Closed CloudFormation stacks for $fair."
+)

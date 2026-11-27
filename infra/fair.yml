@@ -1,0 +1,153 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: One winter fair, an IPv4 NLB and a pie receipt target.
+Parameters:
+  FairRun: {Type: String}
+  LabExpiry: {Type: String}
+  VisitorCidr:
+    Type: String
+    AllowedPattern: '([0-9]{1,3}\.){3}[0-9]{1,3}/32'
+  Image:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+Resources:
+  Fair:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.78.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - {Key: lab, Value: nlb-mtls}
+        - {Key: FairRun, Value: !Ref FairRun}
+        - {Key: lab-expires-at, Value: !Ref LabExpiry}
+  Lane:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Fair
+      CidrBlock: 10.78.1.0/24
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: lab, Value: nlb-mtls}
+        - {Key: FairRun, Value: !Ref FairRun}
+        - {Key: lab-expires-at, Value: !Ref LabExpiry}
+  Gate:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - {Key: lab, Value: nlb-mtls}
+        - {Key: FairRun, Value: !Ref FairRun}
+        - {Key: lab-expires-at, Value: !Ref LabExpiry}
+  Attach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Fair
+      InternetGatewayId: !Ref Gate
+  Routes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Fair
+      Tags:
+        - {Key: lab, Value: nlb-mtls}
+        - {Key: FairRun, Value: !Ref FairRun}
+        - {Key: lab-expires-at, Value: !Ref LabExpiry}
+  Internet:
+    Type: AWS::EC2::Route
+    DependsOn: Attach
+    Properties: {RouteTableId: !Ref Routes, GatewayId: !Ref Gate, DestinationCidrBlock: 0.0.0.0/0}
+  Link:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref Lane, RouteTableId: !Ref Routes}
+  DoorGuard:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      Tags:
+        - {Key: lab, Value: nlb-mtls}
+        - {Key: FairRun, Value: !Ref FairRun}
+        - {Key: lab-expires-at, Value: !Ref LabExpiry}
+      VpcId: !Ref Fair
+      GroupDescription: Allow this operator to try both doors
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref VisitorCidr}
+        - {IpProtocol: tcp, FromPort: 8443, ToPort: 8443, CidrIp: !Ref VisitorCidr}
+  OvenGuard:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      Tags:
+        - {Key: lab, Value: nlb-mtls}
+        - {Key: FairRun, Value: !Ref FairRun}
+        - {Key: lab-expires-at, Value: !Ref LabExpiry}
+      VpcId: !Ref Fair
+      GroupDescription: Receipts only from the fair load balancer
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 8081, ToPort: 8082, SourceSecurityGroupId: !Ref DoorGuard}
+  Counter:
+    Type: AWS::EC2::Instance
+    Properties:
+      Tags:
+        - {Key: lab, Value: nlb-mtls}
+        - {Key: FairRun, Value: !Ref FairRun}
+        - {Key: lab-expires-at, Value: !Ref LabExpiry}
+      InstanceType: t3.micro
+      PropagateTagsToVolumeOnCreation: true
+      CreditSpecification: {CPUCredits: standard}
+      ImageId: !Ref Image
+      SubnetId: !Ref Lane
+      SecurityGroupIds: [!Ref OvenGuard]
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -eu
+          mkdir -p /srv/fair/{8081,8082}
+          echo 'KITCHEN | mince pies on the cooling rack' > /srv/fair/8081/ticket.txt
+          echo 'HATCH | apples received for the next bake' > /srv/fair/8082/ticket.txt
+          ln -f /srv/fair/8081/ticket.txt /srv/fair/8081/pies
+          ln -f /srv/fair/8082/ticket.txt /srv/fair/8082/deliveries
+          for port in 8081 8082; do
+            printf 'ready\n' > "/srv/fair/$port/healthz"
+          done
+          cat > /etc/systemd/system/pie@.service <<'UNIT'
+          [Unit]
+          Description=Pie receipt counter %i
+          After=network.target
+          [Service]
+          User=nobody
+          WorkingDirectory=/srv/fair/%i
+          ExecStart=/usr/bin/python3 -m http.server %i --bind 0.0.0.0
+          Restart=on-failure
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable --now pie@8081 pie@8082
+  Doors:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    DependsOn: [Internet, Link]
+    Properties:
+      Tags:
+        - {Key: lab, Value: nlb-mtls}
+        - {Key: FairRun, Value: !Ref FairRun}
+        - {Key: lab-expires-at, Value: !Ref LabExpiry}
+      Name: !Ref AWS::StackName
+      Type: network
+      Scheme: internet-facing
+      Subnets: [!Ref Lane]
+      SecurityGroups: [!Ref DoorGuard]
+  Shelf:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${AWS::AccountId}-${AWS::Region}-${FairRun}'
+      Tags:
+        - {Key: lab, Value: nlb-mtls}
+        - {Key: FairRun, Value: !Ref FairRun}
+        - {Key: lab-expires-at, Value: !Ref LabExpiry}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+Outputs:
+  Nlb: {Value: !Ref Doors}
+  Host: {Value: !GetAtt Doors.DNSName}
+  Vpc: {Value: !Ref Fair}
+  Target: {Value: !Ref Counter}
+  Bucket: {Value: !Ref Shelf}

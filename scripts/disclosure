@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Check the exact Git index and print its tree ID for human release review."""
+import hashlib
+import re
+import subprocess
+import sys
+
+TEXT = {
+    ".github/workflows/pages.yml", "scripts/build-pages", "tests/pages.py",
+    ".gitattributes", ".gitignore", ".githooks/pre-commit", "README.md", "CONTRIBUTING.md",
+    "docs/present.html", "docs/WALKTHROUGH.md", "docs/LOCAL.md", "docs/ART.md", "docs/TESTING.md",
+    "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json",
+    "src/story_door.rs", "src/main.rs", "src/actors.rs", "src/scenes.rs", "src/infra.rs", "src/pki.rs",
+    "lab/local.py", "lab/scenes.json", "infra/app.cjs", "scripts/aws-lab",
+    "tests/rehearsal.rs", "tests/control_plane.py", "tests/fairctl.py", "tests/story_infra.py",
+    "infra/story.cjs", "infra/story-backend.py", "lab/story.json", "scripts/story-aws",
+    "docs/DECISIONS.md", "infra/fair.yml", "infra/door.yml",
+    "scripts/fairctl", "scripts/live-probes", "scripts/shared-kitchen", "scripts/probe", "scripts/close", "scripts/counter", "scripts/pki", "scripts/disclosure", "scripts/rehearse",
+}
+MEDIA = {
+    "art/apple-delivery.jpg": "6a00acbd7e803bf387d84c8d7f3eb08cd021e94a65bbe89269d163b21638d92a",
+    "art/baker-fern.jpg": "f216cc578911edf891e16c4615438c0670e7be48d8439838c3d088265a77b881",
+    "art/baker-pip.jpg": "a286787972815cd88065e4ff6437eaa663167af5959cd731aa795dbe5d7338af",
+    "art/brass-reader.jpg": "cbfd5c9fb2a4900c634e9a1471a20c5c1c7c4ca5fcc05749e1c65cbe6d7b0de5",
+    "art/cider-stall-evening.jpg": "749b9ca5f66f7099a2eb9ab2190e958b10bd3f5e436451d50909e051ec5104ea",
+    "art/counter-string.jpg": "c1f84e974491dd3d740468bcc725f3b6a53f9206b7432c32af56bf675cf20d13",
+    "art/crow-at-reader.jpg": "8aac85a6dd2677c2ea12620bca4a4f33eebaaa0b61a0a35eb669cc91c216d08f",
+    "art/crow-finds-apple.jpg": "00c3fb51fc888659415fe0055c9397d6b0f35a10c1696e3fc90ae2bc7875c906",
+    "art/fern-enters.jpg": "371ad11130d47df79e93aeb74ef08e5b13e58540235f9cd28bbe4d9e60769513",
+    "art/orchard-hare.jpg": "e62893a750edca0a9776c1fb57623f9f284e2315eff2f25b5ec6ee06a23fe1f8",
+    "art/pip-at-reader.jpg": "d447b16792fbf4c86f33f3449f4cf3ad92baac28deb1e5b9362a147cd9f91e10",
+    "art/recalled-apple-ledger.jpg": "f6a8483553e432a5bb6fc1a05faa2a29b8586677f972faefbc3aac68206f3568",
+    "art/ribbon-inside.jpg": "6dc325bafe25758038f34c66be164570e92516f1580c97847ea24791a4cd712c",
+    "art/ribbon-refused.jpg": "79e66dd7365b9d35ac98295b43dd6ffac872a4d49dfcb1c4a1dd6ff7c419073d",
+    "art/village-feast.jpg": "d8e3d1768fdcb7581668da842ff590f7277cb52f66c979bcb8aa90420a302c59",
+    "art/watching-crow.jpg": "d314c5184acc18e986445b5a0deb21a62bfac702be404fda23a5969b219f9f7a",
+    "art/wrapper-ribbon.jpg": "8f8996c562f52ebac11c0077bd5b907d37f0c240477c4c4c5b1f98e096effc8a",
+    "art/crow-at-six.jpg": "13a713fa063d39f1c7c2692504f5d523367447411dcfa1a9a98dab4bf78add54",
+    "art/title-landscape.jpg": "e566dae49020a780a0c632864e20d3a2ee52862d3e09a8a657656c3c25f13b21",
+    "art/title-portrait.jpg": "90828a6b85178e89071464851a5a0f5ead59781ac3c8b43747bad75cee7f190f",
+    "art/ribbon-at-the-counter.jpg": "dbea8afbbae294d92d68a4a402c396f37a9a65cd087a0ded81c028d1603a3891",
+    "art/ribbon-at-the-kitchen.jpg": "15c36775f225d72932d088e50ad49778222c1ec368703c50d51c7b9b9986d104",
+    "art/shopcounter-front.jpg": "d60c67529d8aff3ec0abb00f39adf5d5edd848a8a463b90ab9641a987d3694ab",
+    "art/kitchen-front.jpg": "c3f8ce3dbdc4a2582924085dae1818b57f20e308bb2e02a10bdc2da8ac2e6a21",
+    "art/kitchen-door.jpg": "7bf568fc2268d1755d8eb7ca6679082578521caeb1032185bbbfe02a9b2fb714",
+    "art/village-matinee-shop.jpg": "1baf7acf8dad56235a7b719120f0492f18fa1e95295d0279496df64acb43b4ec",
+    "art/fern-at-the-kitchen.jpg": "b79a3871e10f79829606478cff3d5b3077432f7b362a818744793c19b52742e9",
+    "art/recall-ledger.jpg": "daf4affc15d123c52258ad0458fd451e71d13354bb791a23ac3128c0044c6a6b",
+    "art/fair-at-work.jpg": "51018f08925b89496b59d22da993dca13abd54e5d2ef458b79fe182716bffe79",
+    "art/proof-of-crust.jpg": "259fe4aceea960b6639ec8bf8f66a4adf86b9e5a077ea56f35d93ab53df811a6",
+    "art/market-at-dusk.jpg": "3a72091ff88f05adae8454f9d6d056828a9d5831fd59ecd4cf67c7736b1e09af",
+    "art/feast-scenes.jpg": "6e9a7191a23592139a748ce1dc61f22d92c50714e1254d68d578961402b71c85",
+    "art/fair-portraits.jpg": "ec2cb17d2886a330bdf39c3c89302a953a0b4d9ba27466395304d0c7ac1ffc87",
+    "art/badge-details.jpg": "306d83145f7aa9b979e85d8708441c828d39328f5b8ad73165cad1af4de9b6c7",
+    "art/woodland-fair.jpg": "35cb5c534ca92d9be808b7a14e4f66b179203f2eabc330a7cb9fff8b1d18fe17",
+    "art/winter-fair.pdf": "081c8f03446015d7645ad4f283f2a1e25d242be2470f5ffe8d4de2d5068cea57",
+    "art/the-lost-badge.pdf": "4bee05aaacb10844813cd55e7e85b6995fd60fdfc09be99d3a3ca896248ccc8f",
+    "art/the-lost-badge.mp4": "936c6db552887c435be1d7e51d44da65eb83a9868f0a1aa023459e6100a7264f",
+    "art/cider-stall.jpg": "16e0acfdb646bbeb174b378f1977e6932e9a7dd1517849d48ac73aa46fe77327",
+    "art/delivery.jpg": "8d87a76be73c8345643cdf0652b85121ee0ea9fca011470577878f7a49a58a00",
+    "art/opening.jpg": "b1f54c7acaac1f0250e35739ec37b76c0cbce8b1c2c1e0828660e1aaf3987d28",
+    "art/recall.jpg": "7f339a4e8b607defac2d83fec651e1d19a7ebe107b81aca367ac0f34f248540f",
+    "art/ribbons.jpg": "5c17a5df7125868f856fffcade473332060ea25ec4d4fc46e237f13e1ecb4f2d",
+}
+# Check the staged content. Diagnostics name a rule without echoing a secret.
+RULES = {
+    "private key material": rb"-----BEGIN (?:[A-Z0-9 ]* )?PRIVATE KEY-----",
+    "cloud access key": rb"(?:AKIA|ASIA)[0-9A-Z]{16}",
+    "account-qualified ARN": rb"arn:[a-z0-9-]+:[^\s:]+:[^\s:]*:\d{12}:",
+    # The AWS documentation example is also used by the offline CLI tests.
+    "possible AWS account number": rb"(?<![A-Za-z0-9])(?!123456789012)\d{12}(?![A-Za-z0-9])",
+    "AWS signed URL": rb"(?i)[?&](?:amp;)?(?:X-Amz-(?:Signature|Credential|Security-Token)|AWSAccessKeyId)=[^\s&<>\"']+",
+    "private preview URL": rb"(?i)https?://(?:100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}|[a-z0-9.-]+\.ts\.net)(?=[:/?#\s\"']|$)",
+    "personal home path": rb"/(?:Users|home)/[\w.-]+/",
+    "private session path": rb"\.(?:codex|claude)/(?:sessions|projects|auth|generated_images)",
+    "provider token": rb"(?:gh[pousr]_[A-Za-z0-9]{25,}|github_pat_[A-Za-z0-9_]{30,})",
+}
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+def main():
+    tree = git("write-tree").decode().strip()
+    problems = []
+    missing = TEXT.union(MEDIA)
+    entries = git("ls-tree", "-rz", tree).split(b"\0")
+    for entry in filter(None, entries):
+        header, raw = entry.split(b"\t", 1)
+        path = raw.decode("utf-8", "backslashreplace")
+        missing.discard(path)
+        mode, _, blob = header.decode().split()
+        if path not in TEXT and path not in MEDIA:
+            problems.append("unreviewed path (see git diff --cached --name-only)")
+            continue
+        if mode not in {"100644", "100755"}:
+            problems.append(f"{path}: unexpected file mode")
+            continue
+        content = git("cat-file", "blob", blob)
+        if path in MEDIA:
+            if hashlib.sha256(content).hexdigest() != MEDIA[path]:
+                problems.append(f"{path}: media needs content and metadata review")
+            continue
+        try:
+            content.decode("utf-8")
+        except UnicodeDecodeError:
+            problems.append(f"{path}: expected UTF-8 text")
+        if b"\0" in content:
+            problems.append(f"{path}: unexpected binary data")
+        for name, pattern in RULES.items():
+            if re.search(pattern, content):
+                problems.append(f"{path}: {name}")
+    if not entries[0]:
+        problems.append("empty index")
+    if missing:
+        problems.append("Missing release files in the index: " + ", ".join(sorted(missing)))
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    if len(sys.argv) > 1:
+        if len(sys.argv) != 4 or sys.argv[1] != "export":
+            print("Usage: scripts/disclosure [export REVIEWED_TREE new-file.tar]", file=sys.stderr)
+            return 2
+        if sys.argv[2] != tree:
+            print("The staged tree differs from the reviewed tree.", file=sys.stderr)
+            return 1
+        archive = git("archive", "--format=tar", "--prefix=proof-of-crust/", tree)
+        with open(sys.argv[3], "xb") as target:
+            target.write(archive)
+        print("Exported the reviewed snapshot.")
+        return 0
+    print(f"Candidate tree {tree}")
+    print("Review the files and images for reader relevance before sharing.")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

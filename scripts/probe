@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run from piepass, or supply a PKI directory, socket, TLS name and badge stem.
+set -eu -o pipefail
+cd "$1"
+socket=$2
+name=$3
+badge=${4:-}
+case "$name" in
+  kitchen.bakery) path=/pies ;;
+  shopcounter.bakery) path=/string ;;
+  hatch.bakery) path=/deliveries ;;
+  *) path=/ticket.txt ;;
+esac
+path=${5:-$path}
+door_ca=server/ca.pem
+if [[ -f proof-of-crust/doors/ca.pem ]]; then door_ca=proof-of-crust/doors/ca.pem; fi
+if [[ ! $name =~ ^[a-zA-Z0-9.-]+$ || ! $path =~ ^/[a-zA-Z0-9/._-]*$ ]]; then
+  echo 'Expected a DNS name and a plain HTTP request path.' >&2
+  exit 2
+fi
+request="GET $path HTTP/1.0\r\nHost: $name\r\nConnection: close\r\n\r\n"
+set -- openssl s_client -connect "$socket" -servername "$name" -verify_hostname "$name" \
+  -verify_return_error -CAfile "$door_ca" -quiet -ignore_unexpected_eof -tls1_3
+if [[ -n "$badge" ]]; then set -- "$@" -cert "$badge.pem" -key "$badge.key"; fi
+printf "printf '%s' | " "$request"
+printf '%q ' "$@"
+printf '\n'
+printf '%b' "$request" | "$@"
