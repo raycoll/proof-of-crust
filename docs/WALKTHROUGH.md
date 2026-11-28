@@ -46,11 +46,11 @@ The local PEM lists `Proof of Crust CA` and `Fair orchard CA`. The AWS trust-sto
 | The presenter changes kitchen admission | `piepass story job-check` | The oven URI prefix admits both bakers. Ribbon fails at the kitchen and still gets string at the counter. |
 | The hare rolls in the apples | `piepass story delivery` | A certificate from the orchard issuer matches the kitchen’s exact cart URI rule. The hare gets the kitchen receipt. |
 | Pip reports the loss before dawn | `piepass story recall` | The crow has Pip’s original credential. After the signed recall its kitchen and counter knocks fail. Fern’s fresh kitchen receipt is the healthy control. The orchard’s same-serial cart still gets in. |
-| After the feast, on request | `piepass story turtle` | Inspect the cookie factory’s CA and client certificate. The turtle fails at the counter. Ribbon succeeds there with the same request. |
+| Lab exercise in issuer trust | `piepass story turtle` | Inspect the cookie factory’s CA and client certificate. The turtle fails at the counter. Ribbon succeeds there with the same request. |
 
 The presenter operates the doors. Pip reports the loss, the CA signs the recall list, and Fern goes to work. The crow sleeps through the policy change.
 
-**Read a badge.** Each certificate gets its own terminal page. The OpenSSL output identifies its subject, issuer, serial and URI SAN. From `.lab/story/pki`, inspect Pip’s `CN=pip-oven` and the cart’s `CN=apple-cart` on newly issued badges. Each issuer starts its own serial sequence at `1000`. The recorded orchard certificate and both accepted cart connections show `CN=apple-cart`.
+**Read a badge.** The walkthrough introduces the certificates carried by Pip, Fern, Ribbon and the orchard hare. The OpenSSL output identifies its subject, issuer, serial and URI SAN. From `.lab/story/pki`, inspect Pip’s `CN=pip-oven` and the cart’s `CN=apple-cart` on newly issued badges. Each issuer starts its own serial sequence at `1000`. The recorded orchard certificate and both accepted cart connections show `CN=apple-cart`.
 
 ```bash
 openssl x509 -in apple.pem -noout -subject -issuer -serial -ext subjectAltName
@@ -69,7 +69,7 @@ Use the arrow keys to advance when the audience is ready. Each page carries one 
 
 The “arithmetic” at the brass reader is proof of possession. In TLS 1.3 the client uses its private key to sign a value derived from that connection’s handshake transcript. The kitchen listener verifies the signature with the public key in Pip’s certificate. Watch Pip receive the kitchen’s HTTP 200 with a pie receipt. Choose **Access log →** for the matching NLB line and its highlighted `tls_verify_status`. Then Ribbon presents her bow at the shop counter and receives a spool of string. Addresses and AWS resource identifiers are masked.
 
-At dawn the crow presents Pip’s revoked credential at the kitchen. OpenSSL receives no HTTP response and the NLB records `Failed:ClientCertCrlHit`. Fern’s picture introduces a separate arrival. Her own kitchen connection returns a pie receipt. The feast at the village hall ends the main show. The optional pages include the cookie courier and the remaining comparison probes, including the hare’s same-serial orchard badge after revocation.
+At dawn the crow presents Pip’s revoked credential at the kitchen. OpenSSL receives no HTTP response and the NLB records `Failed:ClientCertCrlHit`. Fern’s picture introduces a separate arrival. Her own kitchen connection returns a pie receipt. The walkthrough ends at the village hall. **Explore the lab** opens the guide, where you can compare the cookie courier with Ribbon at the counter and check the orchard cart after Pip’s same-numbered certificate was revoked. [Local lab guide](LOCAL.md)
 
 Use `npm ci` and `piepass infra synth-story job-check` to generate both CloudFormation templates and the listener inputs offline. Both listeners reference the same store. The two-door capture includes 16 matched records. After the filter change, the kitchen returned HTTP on 8 earlier attempts with Ribbon’s credential before the confirmed refusal. After CRL registration, the kitchen returned HTTP on 7 earlier attempts with Pip’s credential before the confirmed refusal. The original lab has a separate capture later in this guide.
 
@@ -85,7 +85,7 @@ fairctl() {
 fairctl story --visitor-cidr "$CIDR" --with-turtle
 ```
 
-This runs the main show and the cookie courier encore with fresh badges. For a complete capture, retain the listener creation, description and modification outputs, the cart certificate, the signed bakery CRL, and all 16 probe results with their matched NLB lines. Confirm that both the delivery and the post-revocation cart records carry `CN=apple-cart`. Verify the registered CRL signature and compare its Authority Key Identifier with the bakery CA’s Subject Key Identifier before refreshing the illustrated evidence.
+This runs the five story scenes and the cookie courier’s issuer-trust check with fresh badges. For a complete capture, retain the listener creation, description and modification outputs, the cart certificate, the signed bakery CRL, and all 16 probe results with their matched NLB lines. Confirm that both the delivery and the post-revocation cart records carry `CN=apple-cart`. Verify the registered CRL signature and compare its Authority Key Identifier with the bakery CA’s Subject Key Identifier before refreshing the illustrated evidence.
 
 Before starting, check that the operator can read, set and remove the new run bucket’s policy (`s3:GetBucketPolicy`, `s3:PutBucketPolicy`, `s3:DeleteBucketPolicy`). The recorder reads and deletes delivered objects under `tls-probe/`. Enabling and disabling NLB log delivery also requires `logs:CreateLogDelivery` and `logs:DeleteLogDelivery` in the selected region. Each run creates a new bucket, so a grant for an earlier bucket covers only that earlier run. [CloudWatch Logs permissions](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazoncloudwatchlogs.html)
 

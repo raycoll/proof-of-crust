@@ -13,7 +13,6 @@ Introduce each animal at work. The oven, the cooling rack, the parcel bench and 
 | Ribbon | A red squirrel ties a parcel under a shelf of spools. Her brass bow bears the bakery’s pie seal. |
 | The orchard hare | A hare in a green scarf inspects an apple. The green-sealed delivery badge hangs on the crate. |
 | The Pie Pincher | A black crow with a brass apple at dawn. At the cider stall the reader discovers how he came by Pip’s badge. |
-| The cookie-factory turtle | In the optional encore, a drowsy turtle wears a checked cap, a cream apron and a scalloped cookie badge. |
 
 Read a badge in two places. The engraving identifies its holder or workload. The small enamel seal identifies its issuing CA. Pip, Fern and Ribbon share a cranberry pie seal. The CART badge bears a green fruit tree and the cookie courier has a biscuit stamp. The kitchen listener decides admission from its configured rules.
 
@@ -39,7 +38,7 @@ Center the film title above the roof peak in widely spaced oxblood Futura capita
 
 The five cast introductions and the scenes at the doors, market and feast each use a separate 16∶9 painting. Keep the whole frame visible at laptop and phone widths. For the kitchen sequence, compare [Ribbon inside with her empty spool](../art/ribbon-inside.jpg), [the crow outside at dawn](../art/crow-at-reader.jpg) and [Fern stepping through a minute later](../art/fern-enters.jpg). The threshold should make the outcome clear before the terminal appears.
 
-The earlier plates collect six square studies in two columns and three rows, read left to right. The walkthrough still uses crops for the speaker portraits, the two bakers’ badges and the cookie courier in the encore.
+The earlier plates collect six square studies in two columns and three rows, read left to right. Crops from these paintings supply the speaker portraits. The cookie courier appears in the original cast sheet and in the local issuer-trust exercise.
 
 | Plate | Top pair | Middle pair | Bottom pair |
 |---|---|---|---|
@@ -51,7 +50,7 @@ The earlier plates collect six square studies in two columns and three rows, rea
 
 In the [cider-stall shot](../art/cider-stall-evening.jpg), Pip faces the counter with her apple behind her in the snow. Give the clerk’s cider line its own card. In the [next painting](../art/crow-finds-apple.jpg), the crow lifts Pip’s apple by its loop.
 
-The [bakery ledger](../art/recalled-apple-ledger.jpg) fills the center of the writing desk. A single red X sits beside Pip’s serial 1000. The box beside Fern’s 1001 is empty. The stolen brass apple keeps its bakery seal from the market through dawn.
+After Ribbon’s wrong turn, a [notice at the kitchen door](../art/kitchen-admittance.jpg) lists who may enter. It is a slip from the clerk’s ledger, pinned just above the brass reader where a caller would look. Later, the [open ledger](../art/recalled-apple-ledger.jpg) fills the center of the writing desk. A single red X sits beside Pip’s serial 1000. The box beside Fern’s 1001 is empty. The stolen brass apple keeps its bakery seal from the market through dawn.
 
 The picture plates are original generated illustrations. At the feast the clerk has set a place for the crow. The long table at the village hall brings the whole cast together.
 

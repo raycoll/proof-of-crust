@@ -9,7 +9,6 @@ import tempfile
 
 ILLUSTRATIONS = {
     "apple-delivery.jpg",
-    "badge-details.jpg",
     "baker-fern.jpg",
     "baker-pip.jpg",
     "brass-reader.jpg",
@@ -20,6 +19,7 @@ ILLUSTRATIONS = {
     "crow-finds-apple.jpg",
     "fair-at-work.jpg",
     "fern-enters.jpg",
+    "kitchen-admittance.jpg",
     "kitchen-front.jpg",
     "orchard-hare.jpg",
     "pip-at-reader.jpg",
@@ -57,7 +57,8 @@ def main():
         (site / "art").mkdir(parents=True)
         for name in sorted(ILLUSTRATIONS):
             (site / "art" / name).write_bytes(staged("art/" + name))
-        (site / "index.html").write_text(html.replace("../art/", "art/"), encoding="utf-8")
+        index = html.replace("../art/", "art/").replace('href="LOCAL.md"', 'href="local.txt"')
+        (site / "index.html").write_text(index, encoding="utf-8")
         (site / "local.txt").write_bytes(staged("docs/LOCAL.md"))
         site.replace(output)
     print(f"Packaged the walkthrough, {len(ILLUSTRATIONS)} illustrations and local.txt in {output}")

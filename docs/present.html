@@ -19,7 +19,6 @@ main{min-width:0}
 #picture{display:grid;place-items:center;background:linear-gradient(90deg,#44262b,var(--wine) 50%,#44262b);position:relative;overflow:hidden;margin:0}
 #plate{position:relative;overflow:hidden;height:92%;aspect-ratio:1;max-width:100%;margin:0;outline:1px solid var(--gold);outline-offset:3px}
 #art{display:block;position:absolute;max-width:none;filter:saturate(.84) sepia(.10) contrast(.96) brightness(1.025)}
-#picture.detail #art{filter:saturate(.95) contrast(.98)}
 #picture.wide #plate{width:100%;height:100%;aspect-ratio:auto;outline:none}
 #picture.wide #art{inset:0;width:100%;height:100%;object-fit:contain;filter:none}
 #caption{margin:.55rem 0 .25rem;text-align:center;font:italic 1.05rem/1.35 Georgia,serif;color:var(--program-ink)}
@@ -29,14 +28,15 @@ main{min-width:0}
 #speaker::before{content:"";flex:none;width:clamp(40px,5.8vw,63px);aspect-ratio:55/63;border-radius:50%;border:1.5px solid var(--gold);background:var(--portrait-image) var(--portrait-position) / var(--portrait-size) auto no-repeat}
 #line{max-width:28ch;overflow-wrap:break-word;margin:0;color:var(--ink);font-size:clamp(1.55rem,3.95vw,3.3rem);line-height:1.17;text-wrap:balance;font-weight:400}
 h1,h2{font-weight:400;line-height:1.13;margin:0;text-wrap:balance}
-button{cursor:pointer;touch-action:manipulation;border:1px solid #8e8171;border-radius:.22rem;background:transparent;color:var(--ink);font:550 .91rem/1.2 system-ui,sans-serif;padding:.53rem .9rem}
+button,nav a{cursor:pointer;touch-action:manipulation;border:1px solid #8e8171;border-radius:.22rem;background:transparent;color:var(--ink);font:550 .91rem/1.2 system-ui,sans-serif;padding:.53rem .9rem}
+nav a{display:inline-flex;align-items:center;text-decoration:none}
 button:hover:enabled{background:#ffffff13}
-button:focus-visible{outline:3px solid #e9bd76;outline-offset:3px}
+button:focus-visible,nav a:focus-visible{outline:3px solid #e9bd76;outline-offset:3px}
 button:disabled{opacity:.45;cursor:default}
 nav{padding-top:.65rem}
 nav .actions{display:flex;gap:.5rem;flex-wrap:wrap}
-nav button{color:var(--program-ink);border-color:#947765}
-nav button:hover:enabled{background:#e8d7b8}
+nav button,nav a{color:var(--program-ink);border-color:#947765}
+nav button:hover:enabled,nav a:hover{background:#e8d7b8}
 #next{background:var(--wine);color:var(--ink);border-color:var(--wine)}
 #next:hover:enabled{background:#693442}
 @media (max-width:650px){
@@ -47,7 +47,7 @@ nav button:hover:enabled{background:#e8d7b8}
   #picture.wide{aspect-ratio:16/9}
   #picture.wide #plate{height:100%;aspect-ratio:auto}
   #line{font-size:clamp(1.45rem,7vw,2.2rem)}
-  button{min-height:42px}
+  button,nav a{min-height:42px}
   details summary{align-content:center}
 }
 @media (min-width:651px) and (min-aspect-ratio:17/10){
@@ -264,7 +264,7 @@ body.terminal-page #book > header, body.terminal-page #book > nav { display: non
     </footer>
   </article>
 </main>
-<nav aria-label="Slide navigation"><button id="prev">← Back</button><div class="actions"><button id="encore" hidden>After the feast</button><button id="next">Begin →</button></div></nav>
+<nav aria-label="Slide navigation"><button id="prev">← Back</button><div class="actions"><a id="explore-lab" href="LOCAL.md" hidden>Explore the lab</a><button id="next">Begin →</button></div></nav>
 </div>
 <script id="access-logs" type="application/json">{
   "opening": {
@@ -646,21 +646,21 @@ const cards = [
   { id:'only-string', title:'Ribbon explains', speaker:'Ribbon', line:'“I only came for the string.”' },
   { id:'ribbons-seal', title:'The clerk makes a note', speaker:'Village Clerk', line:'The kitchen door saw the bakery seal on Ribbon’s bow and let her in. She had come to the wrong room with a perfectly good badge.' },
   { id:'wrong-receipt', title:'Ribbon asks the kitchen for string', evidence:'wrong-receipt' },
-  { id:'shift', title:'Bakers and apple deliveries only', art:['details',3], alt:'Pip’s apple and Fern’s spruce lie on an oven-print apron. Each badge carries its own name and the bakery pie seal.' },
-  { id:'kitchen-list', title:'The kitchen list', speaker:'Village Clerk', line:'After the incident with the spool, the kitchen began checking the job on each badge. Only the bakers and the orchard’s apple cart could enter. The cart had its papers in order.' },
+  { id:'shift', title:'Bakers and apple deliveries only', art:['kitchenAdmittance',0,1,1], wide:true, alt:'A torn ledger page pinned above the kitchen’s brass reader reads “Kitchen admittance” and lists “Bakers” and “Orchard apple cart.” Pies cool in the window beside the closed red door.' },
+  { id:'kitchen-list', title:'The kitchen list', speaker:'Village Clerk', line:'After the incident with the spool, the kitchen began checking the job on each badge. Rigorously. Only the bakers and the orchard’s apple cart could enter.' },
   { id:'kitchen-filter', title:'Change the kitchen’s entry rules', evidence:'kitchen-filter' },
   { id:'ribbon-at-the-kitchen', title:'The kitchen stays shut', art:['ribbonRefused',0,1,1], wide:true, alt:'Ribbon stands in the snow with her empty spool and offers the same brass bow. The kitchen door stays shut, with the pies behind glass.', caption:'The kitchen stays shut' },
   { id:'job-check', title:'Ribbon tries the kitchen again', evidence:'job-check' },
   { id:'filtered-counter', title:'Ribbon takes her spool next door', evidence:'filtered-counter' },
 
   { id:'delivery', title:'Make way for the apples', art:['appleDelivery',0,1,1], wide:true, alt:'The hare parks the cart beside the open red door. Its plate is engraved CART and bears the green orchard seal. Fern has an apple between her oven mitts.' },
-  { id:'apple-inspection', title:'The last apple', speaker:'Village Clerk', line:'Fern was down to one apple when the hare rolled up with a crate for the last batch of mince pies. The cart was on the kitchen list.' },
+  { id:'apple-inspection', title:'The last apple', speaker:'Village Clerk', line:'Fern was down to one apple when the hare rolled up with a crate for the last batch of mince pies.' },
   { id:'cart-receipt', title:'The hare brings the cart to the kitchen', evidence:'cart-receipt' },
 
   { id:'market', title:'An apple in the snow', art:['ciderStallEvening',0,1,1], wide:true, alt:'Pip faces the cider stall with her apron over one arm. Her brass apple lies face up in the snow behind her.', caption:'The cider stall, after work' },
   { id:'pips-cider', title:'A mug for Pip', speaker:'Village Clerk', line:'Pip had been baking since a quarter to five. The cider seller had saved her a mug. She did a little jig, and her brass apple slipped into the snow.' },
   { id:'finders-keepers', title:'Breakfast plans', art:['crowFindsApple',0,1,1], wide:true, alt:'The crow lifts Pip’s engraved brass apple from the snow by its loop. The red bakery seal is visible.' },
-  { id:'breakfast-plans', title:'Breakfast plans', speaker:'Village Clerk', line:'The crow’s first badge had Pip’s name on it. He considered pie for supper, but felt a burglary deserved a good night’s sleep. He settled on six in the morning.' },
+  { id:'breakfast-plans', title:'Breakfast plans', speaker:'Village Clerk', line:'The crow’s first badge had Pip’s name on it. He considered pie for supper, but felt a burglary deserved a good night’s sleep. He settled on six, the next morning.' },
   { id:'report', title:'One missing apple', art:['recalledAppleLedger',0,1,1], wide:true, alt:'The bakery ledger bears a red pie seal. A red X marks Pip’s apple, serial 1000. Fern’s spruce, serial 1001, has no mark.', caption:'The bakery ledger, that evening' },
   { id:'loss-reported', title:'The loss is reported', speaker:'Village Clerk', line:'Pip reported her missing badge after supper. Proof of Crust entered her apple on its revocation list. The crow slept through the entire proceeding.' },
   { id:'sign-crl', title:'Sign the bakery’s revocation list', evidence:'sign-crl' },
@@ -675,20 +675,6 @@ const cards = [
   { id:'place-for-the-crow', title:'An invitation', speaker:'Village Clerk', line:'At noon Fern brought the pies to the village hall. I’d invited the crow myself. He always tries the sneaky way first.' },
   { id:'feast', title:'The feast at the village hall', art:['villageFeast',0,1,1], wide:true, alt:'Fern and the crow sit at the long table in the village hall. Beside the turtle clerk’s pie, his notebook reads “Lampposts — 23”.', caption:'Noon at the village hall' }
 ];
-const appendix = [
-  { id:'cookie-courier', title:'The sleepy cookie courier', art:['cast',5], alt:'A turtle in a checked cap lowers a biscuit into a tin. His apron bears the cookie factory’s scalloped badge.', caption:'The cookie factory' },
-  { id:'the-cookie-tin', title:'An errand for the courier', speaker:'Village Clerk', line:'The cookie courier had filled his tin and used the last of his string. He put on his factory badge and went to see Ribbon.' },
-  { id:'cookie-cert', title:'Who signed the courier’s biscuit badge?', evidence:'cookie-cert' },
-  { id:'cookie-check', title:'The cookie courier asks the counter for string', evidence:'cookie-check' },
-  { id:'cookie-ribbon', title:'Ribbon tries the same counter with her bow', evidence:'cookie-ribbon' },
-
-  { id:'wrong-counter', title:'Before the rule change, Ribbon gets her string', evidence:'wrong-counter' },
-  { id:'filtered-pip', title:'After the rule change, Pip uses her apple', evidence:'filtered-pip' },
-  { id:'filtered-fern', title:'After the rule change, Fern uses her spruce', evidence:'filtered-fern' },
-  { id:'dawn-counter-crow', title:'After revocation, the crow tries the counter', evidence:'dawn-counter-crow' },
-  { id:'dawn-counter-ribbon', title:'After revocation, Ribbon opens the counter', evidence:'dawn-counter-ribbon' },
-  { id:'dawn-cart', title:'After revocation, the orchard cart opens the kitchen', evidence:'dawn-cart' }
-];
 const accessLogs = JSON.parse(document.getElementById('access-logs').textContent);
 const commands = JSON.parse(document.getElementById('aws-commands').textContent);
 // Each connection and its listener record share one index in the AWS capture.
@@ -698,7 +684,6 @@ const offeredCertificates = {
   Ribbon: { key: 'ribbon-cert', name: 'Ribbon’s certificate' },
   'Orchard cart': { key: 'hare-cert', name: 'the cart’s certificate' },
   'Crow (Pip’s badge)': { key: 'pip-cert', name: 'Pip’s lost certificate' },
-  'Cookie courier': { key: 'cookie-cert', name: 'the courier’s certificate' },
 };
 
 function connectionSlices(card, entry) {
@@ -724,13 +709,11 @@ function connectionSlices(card, entry) {
     Success: 'The ' + door + ' NLB accepts ' + credential.name,
     'Failed:CertificateFilterNoMatch': 'Ribbon’s certificate misses the kitchen filter',
     'Failed:ClientCertCrlHit': 'The ' + door + ' NLB finds Pip’s serial on the CRL',
-    'Failed:ClientCertUntrusted': 'The shop counter NLB rejects the cookie issuer',
   }[record.status];
 
   const responseTitle = {
-    'cart-receipt': 'The apple cart gets a kitchen receipt',
+    'cart-receipt': 'The apple cart makes it in time',
     'dawn-check': 'The crow gets no HTTP response from the kitchen',
-    'dawn-counter-crow': 'The crow gets no HTTP response from the counter',
   }[card.id] || card.title;
   return [
     {
@@ -754,7 +737,6 @@ const operations = {
   'fern-cert': ['Client certificate', '# Read the issuer, subject, serial and URI SAN from Fern’s certificate.'],
   'ribbon-cert': ['Client certificate', '# Read the issuer, subject, serial and URI SAN from Ribbon’s certificate.'],
   'hare-cert': ['Client certificate', '# Read the issuer and URI SAN the orchard put on the cart’s certificate.'],
-  'cookie-cert': ['Client certificate', '# Read the issuer of the cookie courier’s certificate.'],
   'kitchen-filter': ['Listener change', '# Accept the bakers’ URI prefix or the apple cart’s exact URI at kitchen.bakery.'],
   'sign-crl': ['Certificate revocation', '# Revoke Pip’s serial, sign the CRL and read its entry.'],
   'recall': ['CRL registration', '# Upload the signed CRL and register it with the shared trust store.'],
@@ -820,9 +802,7 @@ function expandCards(story) {
     }));
   });
 }
-const mainPages = expandCards(cards);
-const encorePages = expandCards(appendix);
-const pages = [...mainPages, ...encorePages];
+const pages = expandCards(cards);
 </script>
 <script>
 const el = id => document.getElementById(id);
@@ -847,7 +827,8 @@ const assets = {
   crowAtReader:'../art/crow-at-reader.jpg',
   fernEnters:'../art/fern-enters.jpg',
   villageFeast:'../art/village-feast.jpg',
-  cast:'../art/fair-at-work.jpg', details:'../art/badge-details.jpg'
+  kitchenAdmittance:'../art/kitchen-admittance.jpg',
+  cast:'../art/fair-at-work.jpg'
 };
 el('picture').style.setProperty('--street-painting','url("' + assets.cover + '")');
 // Positions frame the speaker’s face on the existing picture plates.
@@ -878,7 +859,6 @@ function showArt(card,art){
   picture.classList.toggle('bakery-street',sheet==='cover' || sheet==='feastMorning');
   picture.classList.toggle('feast-morning',sheet==='feastMorning');
   picture.classList.toggle('kitchen-at-six',card.id==='dawn');
-  picture.classList.toggle('detail',sheet==='details');
   el('picture').setAttribute('aria-label',card.title);
   const chapterTitle=el('chapter-title');
   chapterTitle.textContent=card.chapterTitle ? card.title : '';
@@ -1055,9 +1035,7 @@ function toggleStaticVersion() {
 }
 
 function turnForward() {
-  if (requestedPage === mainPages.length - 1) return;
-  const next = requestedPage === pages.length - 1 ? mainPages.length - 1 : requestedPage + 1;
-  go(next);
+  go(requestedPage + 1);
 }
 
 async function showPage(index, useStatic) {
@@ -1080,23 +1058,18 @@ async function showPage(index, useStatic) {
     if (requestedPage !== index) return;
   }
 
-  const encore = index >= mainPages.length;
-  const feast = card.id === 'feast';
   const finalPage = index === pages.length - 1;
   document.body.classList.toggle('title-page', opening);
   el('picture').hidden = !card.art;
   el('caption').hidden = true;
   el('cue').hidden = !card.line;
   el('bench').hidden = !card.view;
-  el('count').textContent = encore
-    ? 'After the feast  ' + (index - mainPages.length + 1) + ' / ' + encorePages.length
-    : (index + 1) + ' / ' + mainPages.length;
+  el('count').textContent = (index + 1) + ' / ' + pages.length;
   el('prev').disabled = el('terminal-prev').disabled = index === 0;
-  el('next').disabled = el('terminal-next').disabled = feast;
-  el('encore').hidden = !feast;
+  el('explore-lab').hidden = !finalPage;
   const nextTitle = pages[index + 1]?.id === card.id + '-log' ? 'Access log →' : 'Next →';
   el('next').textContent = el('terminal-next').textContent =
-    opening ? 'Begin →' : feast ? 'The end' : finalPage ? 'Return to the feast' : nextTitle;
+    opening ? 'Begin →' : finalPage ? 'Watch again' : nextTitle;
   if (card.art) showArt(card, art);
   if (card.line) {
     showSpeaker(card.speaker);
@@ -1107,16 +1080,25 @@ async function showPage(index, useStatic) {
   window.scrollTo(0, 0);
 }
 
+// Bookmarks for the former post-feast slides lead to their evidence in the lab guide.
+const labBookmarks = new Set([
+  'cookie-courier', 'the-cookie-tin', 'cookie-cert', 'cookie-check', 'cookie-ribbon',
+  'wrong-counter', 'filtered-pip', 'filtered-fern', 'dawn-counter-crow', 'dawn-counter-ribbon', 'dawn-cart'
+]);
 function readHash() {
   const hash = location.hash.slice(1);
   const id = hash.replace(/-static$/, '');
   const index = pages.findIndex(card => card.id === id);
+  if (index < 0 && labBookmarks.has(id.replace(/-log$/, ''))) {
+    location.replace(el('explore-lab').href);
+    return;
+  }
   showPage(Math.max(index, 0), index >= 0 && Boolean(pages[index].view) && hash !== id);
 }
 
 el('prev').onclick = el('terminal-prev').onclick = () => go(requestedPage - 1);
-el('next').onclick = el('terminal-next').onclick = turnForward;
-el('encore').onclick = () => go(mainPages.length);
+el('next').onclick = () => requestedPage === pages.length - 1 ? go(0) : turnForward();
+el('terminal-next').onclick = turnForward;
 document.addEventListener('keydown', event => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.key === 'ArrowLeft') {

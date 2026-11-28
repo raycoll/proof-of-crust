@@ -48,7 +48,7 @@ enum Action {
     },
     /// Play every scene with the same keys.
     Rehearse,
-    /// Rehearse the two-door Proof of Crust show locally. The turtle is an optional encore.
+    /// Rehearse the two-door Proof of Crust story. Use "turtle" for the extra issuer-trust check.
     Story {
         #[arg(value_parser = ["opening", "wrong-door", "job-check", "delivery", "recall", "turtle"])]
         scene: Option<String>,

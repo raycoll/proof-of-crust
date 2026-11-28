@@ -74,12 +74,36 @@ The scene also checks the counter’s refusal of the crow, Ribbon’s counter re
 
 Fern carries the pies out of the kitchen. At the village hall, she serves the crow a slice.
 
-## The cookie courier
+## Check an untrusted issuer
 
 ```bash
 piepass story turtle
+openssl x509 -in "$pki/cookie-guest/turtle.pem" -noout -nameopt RFC2253 -subject -issuer
 ```
 
-The cookie courier asks the shop counter for string. His certificate verifies under the Cookie Factory CA. The counter trusts the other two issuers and returns `SSL alert number 48`. Ribbon makes the same request with her bakery badge and gets the spool.
+The cookie courier asks the shop counter for string. OpenSSL identifies his badge as `CN=cookie-courier`, issued by `CN=Cookie Factory CA`. The counter trusts the bakery and orchard CAs. It refuses his certificate with `SSL alert number 48`. Ribbon asks the same counter for the same string with her bakery badge and gets the spool.
 
-The alert numbers above come from the local Rust listeners. The illustrated walkthrough shows the AWS run, where the client can receive an empty response on rejection. The matching NLB access record gives the listener’s verification result.
+## Compare with the recorded AWS run
+
+The alert numbers above come from the local Rust listeners. These sixteen connections were recorded on November 27, 2026, using AWS Network Load Balancers. Each row pairs the listener’s `tls_verify_status` with what the client received. For example, Ribbon’s first kitchen visit passed TLS and reached a server that returned HTTP 404. After the job check took effect, TLS ended before the server could respond.
+
+| Scene | Time (UTC) | Caller | Request (GET) | TLS verification | HTTP result |
+| --- | --- | --- | --- | --- | --- |
+| opening | 23:16:15 | Pip | kitchen.bakery/pies | Success | 200 OK |
+| opening | 23:16:18 | Ribbon | shopcounter.bakery/string | Success | 200 OK |
+| wrong-door | 23:19:43 | Ribbon | kitchen.bakery/string | Success | 404 Not Found |
+| wrong-door | 23:19:46 | Ribbon | shopcounter.bakery/string | Success | 200 OK |
+| job-check | 23:26:31 | Ribbon | kitchen.bakery/string | Failed:CertificateFilterNoMatch | no HTTP response |
+| job-check | 23:26:34 | Ribbon | shopcounter.bakery/string | Success | 200 OK |
+| job-check | 23:26:37 | Pip | kitchen.bakery/pies | Success | 200 OK |
+| job-check | 23:26:40 | Fern | kitchen.bakery/pies | Success | 200 OK |
+| delivery | 23:29:51 | Orchard cart | kitchen.bakery/pies | Success | 200 OK |
+| dawn | 23:36:24 | Crow (Pip’s badge) | kitchen.bakery/pies | Failed:ClientCertCrlHit | no HTTP response |
+| dawn | 23:36:27 | Fern | kitchen.bakery/pies | Success | 200 OK |
+| dawn | 23:36:56 | Crow (Pip’s badge) | shopcounter.bakery/string | Failed:ClientCertCrlHit | no HTTP response |
+| dawn | 23:36:59 | Ribbon | shopcounter.bakery/string | Success | 200 OK |
+| dawn | 23:37:02 | Orchard cart | kitchen.bakery/pies | Success | 200 OK |
+| turtle | 23:39:44 | Cookie courier | shopcounter.bakery/string | Failed:ClientCertUntrusted | no HTTP response |
+| turtle | 23:39:47 | Ribbon | shopcounter.bakery/string | Success | 200 OK |
+
+The `access-logs` and `aws-commands` JSON blocks in `docs/present.html` contain the masked listener records, client commands, and results for all six scenes.

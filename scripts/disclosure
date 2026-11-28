@@ -14,7 +14,7 @@ TEXT = {
     "lab/local.py", "lab/scenes.json", "infra/app.cjs", "scripts/aws-lab",
     "tests/rehearsal.rs", "tests/control_plane.py", "tests/fairctl.py", "tests/story_infra.py",
     "infra/story.cjs", "infra/story-backend.py", "lab/story.json", "scripts/story-aws",
-    "docs/DECISIONS.md", "infra/fair.yml", "infra/door.yml",
+    "docs/DECISIONS.md", "docs/architecture.md", "infra/fair.yml", "infra/door.yml",
     "scripts/fairctl", "scripts/live-probes", "scripts/shared-kitchen", "scripts/probe", "scripts/close", "scripts/counter", "scripts/pki", "scripts/disclosure", "scripts/rehearse",
 }
 MEDIA = {
@@ -42,6 +42,7 @@ MEDIA = {
     "art/ribbon-at-the-kitchen.jpg": "15c36775f225d72932d088e50ad49778222c1ec368703c50d51c7b9b9986d104",
     "art/shopcounter-front.jpg": "d60c67529d8aff3ec0abb00f39adf5d5edd848a8a463b90ab9641a987d3694ab",
     "art/kitchen-front.jpg": "c3f8ce3dbdc4a2582924085dae1818b57f20e308bb2e02a10bdc2da8ac2e6a21",
+    "art/kitchen-admittance.jpg": "f0d56236854dfc114b30f6befdb59f691b3ae2319c54e0b89505c69c499b7a2b",
     "art/kitchen-door.jpg": "7bf568fc2268d1755d8eb7ca6679082578521caeb1032185bbbfe02a9b2fb714",
     "art/village-matinee-shop.jpg": "1baf7acf8dad56235a7b719120f0492f18fa1e95295d0279496df64acb43b4ec",
     "art/fern-at-the-kitchen.jpg": "b79a3871e10f79829606478cff3d5b3077432f7b362a818744793c19b52742e9",

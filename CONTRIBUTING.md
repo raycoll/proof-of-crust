@@ -21,7 +21,7 @@ Generate working credentials locally for each run. Repeat the review whenever th
 
 ## Publish the walkthrough
 
-In the personal GitHub repository, select **Settings → Pages → Source → GitHub Actions**. From **Actions → Publish walkthrough**, run the workflow on the reviewed default branch. Its build packages the deck, its illustrations and the plain-text local walkthrough. The deployment reports the site URL. A slide’s fragment, such as `#cookie-courier`, opens that slide directly.
+In the personal GitHub repository, select **Settings → Pages → Source → GitHub Actions**. From **Actions → Publish walkthrough**, run the workflow on the reviewed default branch. Its build packages the deck, its illustrations and the plain-text local walkthrough. The deployment reports the site URL. A slide’s fragment, such as `#kitchen-list`, opens that slide directly.
 
 To preview the same site locally, stage the intended files and run the following commands. Open the printed server address followed by `/proof-of-crust/`.
 

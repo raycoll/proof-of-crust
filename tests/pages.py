@@ -9,6 +9,12 @@ import unittest
 from urllib.parse import urljoin
 
 
+LAB_ONLY_EVIDENCE = {
+    "cookie-cert", "cookie-check", "cookie-ribbon", "wrong-counter", "filtered-pip",
+    "filtered-fern", "dawn-counter-crow", "dawn-counter-ribbon", "dawn-cart",
+}
+
+
 class PublishedWalkthrough(unittest.TestCase):
     def test_playback_sequence(self):
         repo = Path(__file__).resolve().parents[1]
@@ -19,16 +25,17 @@ class PublishedWalkthrough(unittest.TestCase):
             "const inputs = " + json.dumps(inputs) + ";\n"
             "const document = {getElementById: id => ({textContent: inputs[id]})};\n"
             + scripts["walkthrough-sequence"]
-            + "\nconsole.log(JSON.stringify({pages, encore: mainPages.length}));"
+            + "\nconsole.log(JSON.stringify(pages));"
         )
-        sequence = json.loads(subprocess.check_output(["node"], input=script, text=True))
-        pages, encore = sequence["pages"], sequence["encore"]
+        pages = json.loads(subprocess.check_output(["node"], input=script, text=True))
         ids = [page["id"] for page in pages]
         links = ids + [page["id"] + "-static" for page in pages if "view" in page]
         self.assertEqual(len(links), len(set(links)))
         for link in links:
             self.assertRegex(link, r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-        self.assertEqual(ids[encore - 1:encore + 1], ["feast", "cookie-courier"])
+        self.assertEqual(ids[-1], "feast")
+        self.assertNotIn("cookie-courier", ids)
+        self.assertTrue(LAB_ONLY_EVIDENCE.isdisjoint(ids))
         self.assertEqual(ids[:7], [
             "proof-of-crust", "the-feast-pies", "six-at-the-kitchen", "a-remarkable-caller",
             "the-day-before", "the-first-batch", "shopcounter",
@@ -44,7 +51,7 @@ class PublishedWalkthrough(unittest.TestCase):
         self.assertNotEqual(pages[2]["art"], pages[4]["art"])
         story_frames = (
             "pip", "fern", "ribbon", "hare", "crow", "opening", "door-reader",
-            "ribbon-at-the-counter", "wrong-door", "ribbon-at-the-kitchen", "delivery",
+            "ribbon-at-the-counter", "wrong-door", "shift", "ribbon-at-the-kitchen", "delivery",
             "market", "finders-keepers", "report", "dawn", "ferns-shift", "feast",
         )
         paintings = []
@@ -68,6 +75,8 @@ class PublishedWalkthrough(unittest.TestCase):
         commands = json.loads(inputs["aws-commands"])
         logs = json.loads(inputs["access-logs"])
         for key, entry in commands.items():
+            if key in LAB_ONLY_EVIDENCE:
+                continue
             with self.subTest(command=key):
                 index = ids.index(key)
                 primary = pages[index]["view"]
@@ -110,6 +119,7 @@ class PublishedWalkthrough(unittest.TestCase):
                 (site / "local.txt").read_bytes(),
                 subprocess.check_output(["git", "show", ":docs/LOCAL.md"], cwd=repo),
             )
+            self.assertIn('href="local.txt"', html)
             for base in ("https://pages.invalid/", "https://pages.invalid/proof-of-crust/"):
                 for path in paths:
                     self.assertEqual(urljoin(base + "#report", path), base + path)
@@ -119,7 +129,9 @@ class PublishedWalkthrough(unittest.TestCase):
                     subprocess.check_output(["git", "show", ":" + path], cwd=repo),
                 )
             source = subprocess.check_output(["git", "show", ":docs/present.html"], cwd=repo)
-            self.assertEqual(html.encode(), source.replace(b"../art/", b"art/"))
+            self.assertIn(b'href="LOCAL.md"', source)
+            self.assertEqual(html.encode(), source.replace(b"../art/", b"art/")
+                             .replace(b'href="LOCAL.md"', b'href="local.txt"'))
 
     def test_story_pages(self):
         repo = Path(__file__).resolve().parents[1]
@@ -147,7 +159,8 @@ class PublishedWalkthrough(unittest.TestCase):
                     self.assertIn("alt:", definition)
                 if kinds == ["evidence"]:
                     evidence_pages.append(re.search(r"evidence:'([^']+)'", definition)[1])
-        self.assertCountEqual(evidence_pages, commands.keys())
+        self.assertTrue(LAB_ONLY_EVIDENCE.issubset(commands))
+        self.assertCountEqual(evidence_pages, commands.keys() - LAB_ONLY_EVIDENCE)
         self.assertTrue("Local run" not in html, "Unexpected local-run label in the published deck")
         self.assertTrue("127.0.0.1" not in html, "Unexpected loopback address in the published deck")
         self.assertEqual(json.loads(commands["two-doors"]["result"]), {
@@ -158,6 +171,7 @@ class PublishedWalkthrough(unittest.TestCase):
         for page, subject, issuer in (
             ("hare-cert", "apple-cart", "Fair orchard CA"),
             ("pip-cert", "pip-oven", "Proof of Crust CA"),
+            ("cookie-cert", "cookie-courier", "Cookie Factory CA"),
         ):
             with self.subTest(certificate=page):
                 certificate = commands[page]["result"].splitlines()
@@ -191,7 +205,7 @@ class PublishedWalkthrough(unittest.TestCase):
         }
         probes = [entry for entry in commands.values() if "scene" in entry]
         mapped = {(entry["scene"], entry["index"]): entry for entry in probes}
-        self.assertEqual(len(mapped), len(probes), "Each captured attempt needs its own page")
+        self.assertEqual(len(mapped), len(probes), "Each captured attempt needs its own command")
         self.assertEqual(len(mapped), 16)
         expected_pairs = set()
         scenes = {"dawn" if scene["id"] == "recall" else scene["id"]: scene for scene in story["scenes"]}
@@ -248,6 +262,20 @@ class PublishedWalkthrough(unittest.TestCase):
                         self.assertIn("OpenSSL exit: 1", entry["result"])
                         self.assertNotIn("HTTP/1.", entry["result"])
         self.assertEqual(set(mapped), expected_pairs)
+
+        lab = subprocess.check_output(["git", "show", ":docs/LOCAL.md"], cwd=repo, text=True)
+        table_rows = re.findall(r"^\| [\w-]+ \| \d{2}:\d{2}:\d{2} \| .*? \|$", lab, re.M)
+        expected_rows = []
+        for scene, capture in captures.items():
+            for record in capture["observed"]:
+                stamp = shlex.split(record["line"])[2]
+                time = stamp.split("T")[1]
+                request = record["door"] + ".bakery" + record["path"]
+                response = record["response"].splitlines()[0].removeprefix("HTTP/1.0 ")
+                expected_rows.append(
+                    f'| {scene} | {time} | {record["caller"]} | {request} | {record["status"]} | {response} |'
+                )
+        self.assertEqual(table_rows, expected_rows)
 
 
 if __name__ == "__main__":
